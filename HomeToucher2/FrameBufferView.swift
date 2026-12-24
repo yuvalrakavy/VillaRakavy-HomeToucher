@@ -270,7 +270,10 @@ final class FrameBufferView: UIView {
             case .text: .staticText
             case .image: .image
             case .button: .button
-            case .slider: can(.raise) || can(.lower) ? .adjustable : can(.press) ? .button : .staticText
+            case .slider:
+                if !item.actions.isDisjoint(with: [.raise, .lower]) { .adjustable }
+                else if item.actions.contains(.press) { .button }
+                else { .staticText }
             }
             if !item.isEnabled { traits.insert(.notEnabled) }
             accessibilityTraits = traits
@@ -324,7 +327,8 @@ final class FrameBufferView: UIView {
     /// The panel pixel under a finger, or nil beside the picture. The menu item lies over the picture, so a
     /// touch that VoiceOver passes on for it is not meant for the panel.
     private func pixel(under recognizer: UIGestureRecognizer) -> (x: Int, y: Int)? {
-        menu.accessibilityElementIsFocused() ? nil : geometry?.pixel(at: recognizer.location(in: self))
+        let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? MenuElement
+        return focused === menu ? nil : geometry?.pixel(at: recognizer.location(in: self))
     }
 
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {

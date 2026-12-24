@@ -10,3 +10,12 @@ One entry for each feature, as the ways-of-working skill describes. Run `/proces
 - delegation: depth reader, mutation finder (sonnet), confirming reader (sonnet, medium): all three findings sets held when checked against the code
 - unconsolidated: 1
 - improve: for every wait on the network, write down at design time what ends it. Three findings (stalled message, lost release, sound queue) were about how something ends, not how it works
+
+## 2026-12-25 Screen list, the app's side (T2)
+- catches: design gate = 10 findings, most of them for the Store's part, before any of it was built; mutation = 1 test gap; gate round 1 = 8 (3 S2, 5 S1; one named a test that existed); round 2 = 2 (S1); user = 1 (use the existing API call instead of new message types)
+- DG/IG: not scored
+- friction: attaching the debugger while the app connects makes the connection fail; wait for the picture first
+- tier-call: right
+- delegation: design gate and depth reader (fable, high), mutation finder and confirming reader (sonnet, medium). Every finding was checked against the code; one part of one finding was wrong
+- unconsolidated: 2
+- improve: for every notice or value given to the system, write down at design time who else may be in focus and in which language it is spoken. Two of the three S2 findings of round 1 were about what iOS does with a correct value

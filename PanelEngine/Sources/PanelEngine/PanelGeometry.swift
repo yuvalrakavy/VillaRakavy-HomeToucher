@@ -19,6 +19,7 @@ public struct PanelArea: Equatable, Sendable {
     public let safeBottom: Int
     /// The same on both sides.
     public let safeSide: Int
+    public let isTall: Bool
 
     /// The view's size and safe area are in points, `scale` is the screen's pixels per point.
     /// `fold` is the top of a fold across the view, while the device is folded there.
@@ -27,7 +28,7 @@ public struct PanelArea: Equatable, Sendable {
         let left = Int(safeLeft * scale), right = Int(safeRight * scale)
         let strip = abs(left - right)
         let across = max(0, Int(view.width * scale) - strip), down = Int(view.height * scale)
-        let isTall = down > across
+        isTall = down > across
         (width, height) = isTall ? (down, across) : (across, down)
         // Also in a tall window, where they are not needed: turned on its side, the panel needs them.
         self.safeTop = Int(safeTop * scale)
@@ -37,6 +38,45 @@ public struct PanelArea: Equatable, Sendable {
         let bottom = isTall ? fold ?? view.height - safeBottom : view.height
         frame = CGRect(x: CGFloat(left - min(left, right)) / scale, y: top,
                        width: max(0, view.width - CGFloat(strip) / scale), height: max(0, bottom - top))
+    }
+}
+
+/// The size and safe area that a device asks its servers for, in pixels.
+///
+/// A server draws for one size, and another size restarts the panel. So a device asks for the largest size
+/// it was seen with, and shows the picture smaller where there is less room: on the outer screen of an
+/// iPhone Duo, or in a part of an iPad's screen. Folding it, or dragging a window's edge, restarts nothing.
+public struct PanelSize: Equatable, Sendable, Codable {
+    public let width: Int
+    public let height: Int
+    public let safeTop: Int
+    public let safeBottom: Int
+    public let safeSide: Int
+
+    public init(_ area: PanelArea) {
+        width = area.width
+        height = area.height
+        safeTop = area.safeTop
+        safeBottom = area.safeBottom
+        safeSide = area.safeSide
+    }
+
+    private var pixels: Int { width * height }
+
+    /// What to ask for in `area`, when `known` is the largest size so far. Nil before the first layout.
+    public static func wanted(in area: PanelArea, known: PanelSize?) -> PanelSize? {
+        let now = PanelSize(area)
+        guard now.width > 0, now.height > 0 else { return nil }
+        guard let known, known.pixels >= now.pixels else { return now }
+        return known
+    }
+
+    /// What to remember after `area` was on screen for a while. The safe area may change with a new version
+    /// of iOS. A tall window does not show the one that counts.
+    public static func remembered(after area: PanelArea, known: PanelSize?) -> PanelSize? {
+        guard let wanted = wanted(in: area, known: known) else { return known }
+        let now = PanelSize(area)
+        return !area.isTall && (now.width, now.height) == (wanted.width, wanted.height) ? now : wanted
     }
 }
 

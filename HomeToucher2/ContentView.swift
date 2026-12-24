@@ -57,7 +57,7 @@ private extension GeometryProxy {
 }
 
 /// Buttons where the panel leaves space: in the strip that an iPhone Duo keeps clear on one side,
-/// and below the picture in a tall window. Elsewhere the panel uses the whole screen.
+/// and below the picture in a window that is higher than it needs. Elsewhere the panel uses the whole screen.
 private struct FreeSpaceButtons: View {
     let model: PanelModel
 
@@ -66,8 +66,8 @@ private struct FreeSpaceButtons: View {
             let insets = geometry.safeAreaInsets
             let size = geometry.size
             let strip = abs(insets.leading - insets.trailing)
-            // The picture is as wide as the window, with the window's proportions turned.
-            let below = size.height > size.width ? (size.height - size.width * size.width / size.height) / 2 : 0
+            // For a picture as wide as the window.
+            let below = model.panelSize.map { (size.height - size.width * CGFloat($0.height) / CGFloat($0.width)) / 2 } ?? 0
             if strip >= 44 {
                 VStack(spacing: 24) { PanelButtons(model: model, width: strip) }
                     .position(x: insets.leading > insets.trailing ? -strip / 2 : size.width + strip / 2, y: size.height / 2)

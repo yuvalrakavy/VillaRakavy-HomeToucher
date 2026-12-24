@@ -16,13 +16,15 @@ final class PanelModel {
     /// The zones this device knows, sorted, and which of them are for tests.
     private(set) var zoneNames: [String]
     private var testZones: Set<String>
-    /// The zones on this network, while a screen that lists them is open.
+    /// The zones on this network.
     private var found: [Zone] = []
     /// The picture on screen is live and takes touches.
     private(set) var isConnected = false
     /// There has been no connection for so long that the user should be told.
     private(set) var showsNoConnection = false
     var showsSettings = false
+    /// The size this device asks for. Its picture may be shown smaller.
+    private(set) var panelSize: PanelSize?
     /// The bar for switching homes and opening the settings.
     private(set) var showsBar = false
     /// The user is being told how to open the bar.
@@ -44,6 +46,8 @@ final class PanelModel {
     @ObservationIgnored private var client: PanelClient?
     @ObservationIgnored private var connection: Task<Void, Never>?
     @ObservationIgnored private var patience: Task<Void, any Error>?
+    @ObservationIgnored private var search: Task<Void, Never>?
+    @ObservationIgnored private var sizing: Task<Void, any Error>?
     @ObservationIgnored private let vibration = UIImpactFeedbackGenerator(style: .light)
 
     init() {
@@ -84,6 +88,7 @@ final class PanelModel {
 
     func becameActive() {
         isActive = true
+        if search == nil { search = Task { [weak self] in await self?.lookForHomes() } }
         refresh()
     }
 
@@ -91,6 +96,9 @@ final class PanelModel {
         isActive = false
         showsBar = false
         showsHint = false
+        search?.cancel()
+        search = nil
+        sizing?.cancel()
         disconnect()
     }
 
@@ -107,9 +115,8 @@ final class PanelModel {
         guard wanted != current else { return }
 
         view.panelName = wanted.name
-        let panel = view.panel
         // Before the first layout there is no size to ask for. `layoutChanged` comes back here.
-        guard panel.width > 0, panel.height > 0 else { return }
+        guard let panel = panelToAsk(view) else { return }
 
         let previous = connection
         previous?.cancel()
@@ -173,12 +180,32 @@ final class PanelModel {
     }
 
     private func layoutChanged() {
-        guard let view else { return }
-        let panel = view.panel
-        guard panel.width > 0, panel.height > 0 else { return }
+        // In the background iOS tries other sizes, for the pictures in the app switcher.
+        guard isActive, let view, let panel = panelToAsk(view) else { return }
         Task {
             if let client { await client.update(panel) } else { refresh() }
         }
+        // While a window opens, turns or is dragged it passes through sizes that must not be kept.
+        sizing?.cancel()
+        sizing = Task { [weak self] in
+            try await Task.sleep(for: .seconds(1))
+            self?.rememberSize()
+        }
+    }
+
+    private func rememberSize() {
+        guard isActive, let view, let screen = view.screenName else { return }
+        let known = settings.panelSize(on: screen)
+        if let size = PanelSize.remembered(after: view.area, known: known), size != known {
+            settings.remember(size, on: screen)
+        }
+    }
+
+    private func panelToAsk(_ view: FrameBufferView) -> PanelDescription? {
+        guard let screen = view.screenName,
+              let size = PanelSize.wanted(in: view.area, known: settings.panelSize(on: screen)) else { return nil }
+        if size != panelSize { panelSize = size }
+        return view.panel(size)
     }
 
     private func touch(down: Bool, x: Int, y: Int) {
@@ -189,11 +216,9 @@ final class PanelModel {
 
     // MARK: Homes
 
-    /// The homes to choose from: those this device knows, without the ones for tests unless the user wants them.
-    var homes: [String] { zoneNames.filter(isOffered) }
-
-    /// The same, with the other homes on this network.
-    var homesNearby: [String] { Set(zoneNames).union(found.map(\.name)).filter(isOffered).sorted() }
+    /// The homes to choose from: those this device knows and those on this network, without the ones for tests
+    /// unless the user wants them.
+    var homes: [String] { Set(zoneNames).union(found.map(\.name)).filter(isOffered).sorted() }
 
     /// The home in use is always offered, so that the user sees where this panel is.
     private func isOffered(_ name: String) -> Bool {
@@ -202,8 +227,7 @@ final class PanelModel {
     }
 
     /// Follows what servers on this network announce until the calling task is cancelled.
-    func lookForHomes() async {
-        found = []
+    private func lookForHomes() async {
         for await zones in BonjourZones().zones() {
             found = zones
             self.zones.learn(zones)
@@ -295,7 +319,7 @@ final class PanelModel {
         let settings = UIApplicationShortcutItem(type: Self.settingsAction,
                                                  localizedTitle: String(localized: "Settings"), localizedSubtitle: nil,
                                                  icon: UIApplicationShortcutIcon(systemImageName: "gearshape"))
-        UIApplication.shared.shortcutItems = homes.prefix(3).map {
+        UIApplication.shared.shortcutItems = zoneNames.filter(isOffered).prefix(3).map {
             UIApplicationShortcutItem(type: Self.zoneAction, localizedTitle: $0, localizedSubtitle: nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: "house"))
         } + [settings]

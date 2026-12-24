@@ -12,13 +12,23 @@ struct SettingsView: View {
     let settings: AppSettings
 
     @Environment(\.dismiss) private var dismiss
+    /// A new device needs a home before anything else. Later the homes are in the bar, and come last here.
+    @State private var startsWithHomes: Bool
+
+    init(model: PanelModel, settings: AppSettings) {
+        self.model = model
+        self.settings = settings
+        _startsWithHomes = State(initialValue: settings.zone == nil)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                ZonesSection(model: model, settings: settings)
+                if startsWithHomes { ZonesSection(model: model, settings: settings) }
                 PanelSection(settings: settings)
                 CacheSection(settings: settings, cache: model.cache)
+                HomeOptionsSection(settings: settings)
+                if !startsWithHomes { ZonesSection(model: model, settings: settings) }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -37,13 +47,13 @@ struct SettingsView: View {
 /// The saved zones and those on this network.
 private struct ZonesSection: View {
     let model: PanelModel
-    @Bindable var settings: AppSettings
+    let settings: AppSettings
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let saved = model.zoneNames
-        let names = model.homesNearby
+        let names = model.homes
         Section {
             ForEach(names, id: \.self) { name in
                 ZoneRow(name: name, isSelected: settings.zone == name) {
@@ -64,9 +74,13 @@ private struct ZonesSection: View {
         } footer: {
             Text("A home is any house or apartment with its own HomeTouch server.")
         }
-        .task {
-            await model.lookForHomes()
-        }
+    }
+}
+
+private struct HomeOptionsSection: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
         Section {
             Toggle("Select the home by location", isOn: $settings.selectsByLocation)
             Toggle("Show test homes", isOn: $settings.showsTestHomes)

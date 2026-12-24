@@ -39,6 +39,18 @@ final class AppSettings {
         set { store.set(newValue, forKey: "KnowsBar") }
     }
 
+    /// The largest size this device was seen with. A backup may be restored to another model, and an iPad may
+    /// show the app on another screen, so each has its own.
+    func panelSize(on screen: String) -> PanelSize? {
+        store.data(forKey: Self.sizeKey(screen)).flatMap { try? JSONDecoder().decode(PanelSize.self, from: $0) }
+    }
+
+    func remember(_ size: PanelSize, on screen: String) {
+        store.set(try? JSONEncoder().encode(size), forKey: Self.sizeKey(screen))
+    }
+
+    private static func sizeKey(_ screen: String) -> String { "PanelSize " + screen }
+
     /// The name by which servers know this panel.
     var nameForServers: String {
         let name = panelName.trimmingCharacters(in: .whitespacesAndNewlines)

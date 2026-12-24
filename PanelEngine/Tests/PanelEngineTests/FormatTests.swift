@@ -141,6 +141,24 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(g.pixel(at: CGPoint(x: 401.9, y: 873.9))! == (1205, 2621))
     }
 
+    @Test func theLargestSizeIsKept() {
+        func area(_ width: CGFloat, _ height: CGFloat, top: CGFloat = 0) -> PanelArea {
+            PanelArea(view: CGSize(width: width, height: height), safeTop: top, safeLeft: 0, safeRight: 0, scale: 1)
+        }
+        let closed = area(594, 466), open = area(951, 669)
+        #expect(PanelSize.wanted(in: area(0, 0), known: PanelSize(open)) == nil, "before the first layout")
+        #expect(PanelSize.wanted(in: closed, known: nil) == PanelSize(closed))
+        #expect(PanelSize.wanted(in: open, known: PanelSize(closed)) == PanelSize(open))
+        #expect(PanelSize.wanted(in: closed, known: PanelSize(open)) == PanelSize(open))
+        #expect(PanelSize.remembered(after: closed, known: PanelSize(open)) == PanelSize(open))
+        #expect(PanelSize.remembered(after: area(0, 0), known: PanelSize(open)) == PanelSize(open))
+        // The same size with another safe area: used from the next start, and not learned from a tall window.
+        let newer = area(951, 669, top: 20)
+        #expect(PanelSize.wanted(in: newer, known: PanelSize(open)) == PanelSize(open))
+        #expect(PanelSize.remembered(after: newer, known: PanelSize(open)) == PanelSize(newer))
+        #expect(PanelSize.remembered(after: area(669, 951, top: 20), known: PanelSize(open)) == PanelSize(open))
+    }
+
     /// A folded iPhone Duo: 2034 x 1398 pixels with a strip of 252 on one side.
     @Test func turningAFoldedPhoneOverOnlyMovesThePicture() {
         let view = CGSize(width: 678, height: 466)

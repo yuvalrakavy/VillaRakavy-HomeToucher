@@ -46,7 +46,6 @@ struct HomeBar: View {
         .accessibilityLabel("Homes and settings")
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { model.closeBar() }
-        .task { await model.lookForHomes() }
         .task(id: activity) {
             guard !isVoiceOverOn, (try? await Task.sleep(for: .seconds(6))) != nil else { return }
             model.closeBar()

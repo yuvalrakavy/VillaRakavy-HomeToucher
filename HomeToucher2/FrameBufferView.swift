@@ -47,25 +47,43 @@ final class FrameBufferView: UIView {
 
     required init?(coder: NSCoder) { fatalError("created in code only") }
 
-    /// This view as the servers know it, in pixels.
-    var panel: PanelDescription {
+    /// This device as the servers know it.
+    func panel(_ size: PanelSize) -> PanelDescription {
         let device = UIDevice.current
         let formFactor = switch device.userInterfaceIdiom {
         case .pad: "iPad"
         case .phone: "iPhone"
         default: "Unknown"
         }
-        let area = area
-        var panel = PanelDescription(name: panelName, width: area.width, height: area.height,
+        var panel = PanelDescription(name: panelName, width: size.width, height: size.height,
                                      formFactor: formFactor, device: device.model)
-        panel.safeTop = area.safeTop
-        panel.safeBottom = area.safeBottom
-        panel.safeLeft = area.safeSide
-        panel.safeRight = area.safeSide
+        panel.safeTop = size.safeTop
+        panel.safeBottom = size.safeBottom
+        panel.safeLeft = size.safeSide
+        panel.safeRight = size.safeSide
         return panel
     }
 
-    private var area: PanelArea {
+    /// Tells apart the screens that can show the app, except those of an iPhone Duo: they share a panel.
+    var screenName: String? {
+        guard let screen = window?.windowScene?.screen else { return nil }
+        var name = Self.model
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let size = screen.nativeBounds.size
+            name += " \(Int(max(size.width, size.height)))x\(Int(min(size.width, size.height)))"
+        }
+        return name
+    }
+
+    /// Such as "iPhone17,3".
+    private static let model: String = {
+        if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return simulated }
+        var info = utsname()
+        uname(&info)
+        return withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }()
+
+    var area: PanelArea {
         PanelArea(view: bounds.size, safeTop: safeAreaInsets.top, safeBottom: safeAreaInsets.bottom,
                   safeLeft: safeAreaInsets.left, safeRight: safeAreaInsets.right,
                   fold: fold, scale: traitCollection.displayScale)

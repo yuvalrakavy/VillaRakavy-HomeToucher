@@ -53,6 +53,8 @@ final class PanelModel {
             try? FileManager.default.removeItem(at: caches.appending(path: name))
         }
         cache = FrameCache(folder: caches.appending(path: "Frames"))
+        // Versions up to 3.5 kept the chosen home apart from the known ones.
+        if let zone = settings.zone { zones.add(zone) }
         zoneNames = zones.names
         testZones = zones.tests
 

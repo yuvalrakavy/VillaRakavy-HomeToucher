@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Network
 import Testing
 @testable import PanelEngine
 
@@ -181,6 +182,20 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         let g = PanelGeometry(picture: CGSize(width: 2853, height: 2007), area: upright.frame, scale: 3)!
         #expect(g.frame.maxY <= 465 && g.frame.width > 650)
         #expect(area(951, 669, fold: 300).frame.height == 669, "only a tall window has a standing half")
+    }
+
+    @Test func onlyAServerThatSaysSoIsForTests() {
+        let endpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: 1)
+        func zone(_ record: [String: String]) -> Zone { Zone(name: "House", endpoint: endpoint, record: record) }
+        #expect(zone(["Test": "true"]).isTest)
+        #expect(zone(["Test": "false"]).isTest == false)
+        #expect(zone(["latitude": "31.5", "longitude": "35"]).isTest == false, "a legacy server is a real house")
+
+        var saved = SavedZone(latitude: 1, longitude: 2)
+        saved.learn(zone(["Test": "true"]))
+        #expect(saved == SavedZone(latitude: 1, longitude: 2, isTest: true))
+        saved.learn(zone([:]))
+        #expect(saved == SavedZone(latitude: 1, longitude: 2, isTest: false), "a test server may become a real one")
     }
 
     @Test func adviceNamesTheLikeliestReason() {

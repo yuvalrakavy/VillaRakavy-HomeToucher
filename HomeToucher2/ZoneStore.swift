@@ -28,6 +28,8 @@ final class ZoneStore: ZoneMemory {
 
     var names: [String] { zones.withLock { $0.keys.sorted() } }
 
+    var tests: Set<String> { zones.withLock { Set($0.filter { $0.value.isTest == true }.keys) } }
+
     var locations: [String: CLLocation] {
         zones.withLock { zones in
             zones.compactMapValues { zone in
@@ -43,6 +45,13 @@ final class ZoneStore: ZoneMemory {
 
     func remove(_ name: String) {
         change { $0[name] = nil }
+    }
+
+    /// Takes over what the servers on this network announce, for the zones that are already here.
+    func learn(_ found: [Zone]) {
+        change { zones in
+            for zone in found { zones[zone.name]?.learn(zone) }
+        }
     }
 
     // MARK: ZoneMemory

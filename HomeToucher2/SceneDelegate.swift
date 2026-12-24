@@ -17,8 +17,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = ShakeWindow(windowScene: scene)
-        window.onShake = { [model] in model.showsSettings = true }
-        window.rootViewController = PanelHostingController(rootView: ContentView(model: model))
+        window.onShake = { [model] in model.openBar() }
+        window.rootViewController = PanelHostingController(model: model)
         window.backgroundColor = .black
         window.makeKeyAndVisible()
         self.window = window
@@ -50,6 +50,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// Panels are made for landscape, so a phone's small screen shows nothing else. Large screens, an iPad's
 /// or an open iPhone Duo's, may be held either way.
 private final class PanelHostingController: UIHostingController<ContentView> {
+    private let model: PanelModel
+
+    init(model: PanelModel) {
+        self.model = model
+        super.init(rootView: ContentView(model: model))
+    }
+
+    @available(*, unavailable)
+    required dynamic init?(coder: NSCoder) { fatalError("created in code only") }
+
     private var isLarge: Bool { traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { isLarge ? .all : .landscape }
@@ -59,6 +69,16 @@ private final class PanelHostingController: UIHostingController<ContentView> {
         registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (self: Self, _) in
             self.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
+        // Panels take taps and long presses only, so a quick swipe is free for the app, wherever it starts.
+        for direction in [UISwipeGestureRecognizer.Direction.down, .up] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
+            swipe.direction = direction
+            view.addGestureRecognizer(swipe)
+        }
+    }
+
+    @objc private func swiped(_ recognizer: UISwipeGestureRecognizer) {
+        if recognizer.direction == .down { model.openBar() } else { model.closeBar() }
     }
 }
 

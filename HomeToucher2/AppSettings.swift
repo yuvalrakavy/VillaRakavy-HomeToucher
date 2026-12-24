@@ -13,6 +13,7 @@ final class AppSettings {
     /// The house to connect to, by the name its server announces.
     var zone: String? { didSet { store.set(zone, forKey: "HomeTouchManagerServiceName") } }
     var selectsByLocation: Bool { didSet { store.set(selectsByLocation, forKey: "GeoSelectEnabled") } }
+    var showsTestHomes: Bool { didSet { store.set(showsTestHomes, forKey: "ShowsTestHomes") } }
     var cachesImages: Bool { didSet { store.set(!cachesImages, forKey: "DisableCaching") } }
 
     /// Empty for the device's own name.
@@ -25,10 +26,17 @@ final class AppSettings {
     init() {
         zone = store.string(forKey: "HomeTouchManagerServiceName")
         selectsByLocation = store.bool(forKey: "GeoSelectEnabled")
+        showsTestHomes = store.bool(forKey: "ShowsTestHomes")
         cachesImages = !store.bool(forKey: "DisableCaching")
         panelName = store.string(forKey: "PanelName") ?? ""
         vibrates = store.object(forKey: "Vibrates") as? Bool ?? true
         staysOnWhileCharging = store.bool(forKey: "StaysOnWhileCharging")
+    }
+
+    /// The user has seen, or needed no telling, how to open the bar.
+    var knowsBar: Bool {
+        get { store.bool(forKey: "KnowsBar") }
+        set { store.set(newValue, forKey: "KnowsBar") }
     }
 
     /// The name by which servers know this panel.

@@ -13,13 +13,20 @@ final class PanelModel {
     let settings = AppSettings()
     let cache: FrameCache
 
-    /// The zones this device knows, sorted.
+    /// The zones this device knows, sorted, and which of them are for tests.
     private(set) var zoneNames: [String]
+    private var testZones: Set<String>
+    /// The zones on this network, while a screen that lists them is open.
+    private var found: [Zone] = []
     /// The picture on screen is live and takes touches.
     private(set) var isConnected = false
     /// There has been no connection for so long that the user should be told.
     private(set) var showsNoConnection = false
     var showsSettings = false
+    /// The bar for switching homes and opening the settings.
+    private(set) var showsBar = false
+    /// The user is being told how to open the bar.
+    private(set) var showsHint = false
 
     /// What the running connection was started with.
     private struct Choice: Equatable {
@@ -47,8 +54,11 @@ final class PanelModel {
         }
         cache = FrameCache(folder: caches.appending(path: "Frames"))
         zoneNames = zones.names
+        testZones = zones.tests
 
-        location.places = { [zones] in zones.locations }
+        location.places = { [weak self, zones] in
+            zones.locations.filter { self?.isOffered($0.key) ?? false }
+        }
         location.onArrival = { [weak self] name in self?.select(zone: name) }
         location.isOn = settings.selectsByLocation
 
@@ -65,7 +75,7 @@ final class PanelModel {
         self.view = view
         view.onLayout = { [weak self] in self?.layoutChanged() }
         view.onTouch = { [weak self] down, x, y in self?.touch(down: down, x: x, y: y) }
-        view.onHold = { [weak self] in self?.showsSettings = true }
+        view.onHold = { [weak self] in self?.openBar() }
     }
 
     // MARK: Connection
@@ -77,6 +87,8 @@ final class PanelModel {
 
     func enteredBackground() {
         isActive = false
+        showsBar = false
+        showsHint = false
         disconnect()
     }
 
@@ -139,6 +151,7 @@ final class PanelModel {
         case .image(let image, _):
             view?.show(image)
             isConnected = true
+            explainBar()
             patience?.cancel()
             patience = nil
             showsNoConnection = false
@@ -172,13 +185,65 @@ final class PanelModel {
         if down, settings.vibrates { vibration.impactOccurred() }
     }
 
+    // MARK: Homes
+
+    /// The homes to choose from: those this device knows, without the ones for tests unless the user wants them.
+    var homes: [String] { zoneNames.filter(isOffered) }
+
+    /// The same, with the other homes on this network.
+    var homesNearby: [String] { Set(zoneNames).union(found.map(\.name)).filter(isOffered).sorted() }
+
+    /// The home in use is always offered, so that the user sees where this panel is.
+    private func isOffered(_ name: String) -> Bool {
+        settings.showsTestHomes || name == settings.zone
+            || !(testZones.contains(name) || found.contains { $0.name == name && $0.isTest })
+    }
+
+    /// Follows what servers on this network announce until the calling task is cancelled.
+    func lookForHomes() async {
+        found = []
+        for await zones in BonjourZones().zones() {
+            found = zones
+            self.zones.learn(zones)
+            zonesChanged()
+        }
+    }
+
+    // MARK: Bar
+
+    func openBar() {
+        guard !showsSettings else { return }
+        settings.knowsBar = true
+        showsHint = false
+        showsBar = true
+    }
+
+    func closeBar() { showsBar = false }
+
+    func openSettings() {
+        showsBar = false
+        showsSettings = true
+    }
+
+    /// Nothing on the screen shows that there is a bar, so the first picture comes with a hint.
+    private func explainBar() {
+        guard !settings.knowsBar, !showsBar, !showsSettings else { return }
+        settings.knowsBar = true
+        showsHint = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            self?.showsHint = false
+        }
+    }
+
     // MARK: Settings
 
     /// Selects a zone, chosen by the user, by a Home screen quick action, by URL or by location.
     func select(zone name: String) {
         zones.add(name)
-        zonesChanged()
+        zones.learn(found)
         settings.zone = name
+        zonesChanged()
         refresh()
     }
 
@@ -192,6 +257,7 @@ final class PanelModel {
 
     private func zonesChanged() {
         zoneNames = zones.names
+        testZones = zones.tests
         updateQuickActions()
     }
 
@@ -199,6 +265,7 @@ final class PanelModel {
     func settingsClosed() {
         location.isOn = settings.selectsByLocation
         updateScreenLock()
+        updateQuickActions()
         refresh()
     }
 
@@ -213,9 +280,10 @@ final class PanelModel {
 
     func perform(_ action: UIApplicationShortcutItem) {
         if action.type == Self.settingsAction {
-            showsSettings = true
+            openSettings()
         } else {
             showsSettings = false
+            showsBar = false
             select(zone: action.localizedTitle)
         }
     }
@@ -225,7 +293,7 @@ final class PanelModel {
         let settings = UIApplicationShortcutItem(type: Self.settingsAction,
                                                  localizedTitle: String(localized: "Settings"), localizedSubtitle: nil,
                                                  icon: UIApplicationShortcutIcon(systemImageName: "gearshape"))
-        UIApplication.shared.shortcutItems = zoneNames.prefix(3).map {
+        UIApplication.shared.shortcutItems = homes.prefix(3).map {
             UIApplicationShortcutItem(type: Self.zoneAction, localizedTitle: $0, localizedSubtitle: nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: "house"))
         } + [settings]

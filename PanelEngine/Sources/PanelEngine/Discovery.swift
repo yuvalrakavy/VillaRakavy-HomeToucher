@@ -8,13 +8,25 @@ public struct Zone: Sendable, Hashable, Identifiable {
     public var endpoint: NWEndpoint
     public var latitude: Double?
     public var longitude: Double?
+    /// The server says that it is for tests.
+    public var isTest: Bool
     public var id: String { name }
 
-    public init(name: String, endpoint: NWEndpoint, latitude: Double? = nil, longitude: Double? = nil) {
+    public init(name: String, endpoint: NWEndpoint, latitude: Double? = nil, longitude: Double? = nil,
+                isTest: Bool = false) {
         self.name = name
         self.endpoint = endpoint
         self.latitude = latitude
         self.longitude = longitude
+        self.isTest = isTest
+    }
+}
+
+extension Zone {
+    /// Reads what a server announces about itself. A server that says nothing about tests is a real house.
+    init(name: String, endpoint: NWEndpoint, record: [String: String]) {
+        self.init(name: name, endpoint: endpoint, latitude: record["latitude"].flatMap(Double.init),
+                  longitude: record["longitude"].flatMap(Double.init), isTest: record["Test"]?.lowercased() == "true")
     }
 }
 
@@ -63,12 +75,9 @@ public struct BonjourZones: ZoneDirectory {
 
     private static func zone(_ result: NWBrowser.Result) -> Zone? {
         guard case .service(let name, _, _, _) = result.endpoint else { return nil }
-        var zone = Zone(name: name, endpoint: result.endpoint)
-        if case .bonjour(let record) = result.metadata {
-            zone.latitude = record["latitude"].flatMap(Double.init)
-            zone.longitude = record["longitude"].flatMap(Double.init)
-        }
-        return zone
+        // An empty record is reported as no record.
+        let record = if case .bonjour(let record) = result.metadata { record.dictionary } else { [String: String]() }
+        return Zone(name: name, endpoint: result.endpoint, record: record)
     }
 }
 

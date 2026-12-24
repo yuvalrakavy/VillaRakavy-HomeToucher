@@ -40,12 +40,12 @@ private struct ZonesSection: View {
     @Bindable var settings: AppSettings
 
     @Environment(\.dismiss) private var dismiss
-    @State private var found: [String] = []
 
     var body: some View {
         let saved = model.zoneNames
+        let names = model.homesNearby
         Section {
-            ForEach(Set(saved).union(found).sorted(), id: \.self) { name in
+            ForEach(names, id: \.self) { name in
                 ZoneRow(name: name, isSelected: settings.zone == name) {
                     model.select(zone: name)
                     dismiss()
@@ -53,10 +53,9 @@ private struct ZonesSection: View {
                 .deleteDisabled(!saved.contains(name))
             }
             .onDelete { offsets in
-                let names = Set(saved).union(found).sorted()
                 for name in offsets.map({ names[$0] }) { model.remove(zone: name) }
             }
-            if saved.isEmpty, found.isEmpty {
+            if names.isEmpty {
                 Label { Text("Looking for homes on this network…") } icon: { ProgressView() }
                     .foregroundStyle(.secondary)
             }
@@ -66,10 +65,11 @@ private struct ZonesSection: View {
             Text("A home is any house or apartment with its own HomeTouch server.")
         }
         .task {
-            for await zones in BonjourZones().zones() { found = zones.map(\.name) }
+            await model.lookForHomes()
         }
         Section {
             Toggle("Select the home by location", isOn: $settings.selectsByLocation)
+            Toggle("Show test homes", isOn: $settings.showsTestHomes)
         }
     }
 }

@@ -1,6 +1,9 @@
 /* The panel's picture, for VoiceOver */
 "Panel" = "מסך הבית";
 "Switch home" = "החלפת בית";
+"Homes and settings" = "בתים והגדרות";
+"Close" = "סגירה";
+"Swipe down to switch home or open Settings" = "החלק מטה כדי להחליף בית או לפתוח את ההגדרות";
 
 /* No connection. The variable is the name of a home. */
 "No connection to %@" = "אין חיבור אל %@";
@@ -20,6 +23,7 @@
 "A home is any house or apartment with its own HomeTouch server." = "כל בית או דירה עם שרת HomeTouch משלהם.";
 "Looking for homes on this network…" = "מחפש בתים ברשת הזו…";
 "Select the home by location" = "בחירת בית לפי מיקום";
+"Show test homes" = "הצגת בתי בדיקה";
 "This panel" = "המסך הזה";
 "Name" = "שם";
 "Every device needs its own name. With a new name, the server treats this device as a new panel." = "לכל מכשיר צריך שם משלו. אחרי שינוי השם, השרת יתייחס למכשיר כאל מסך חדש.";

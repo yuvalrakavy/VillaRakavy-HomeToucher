@@ -22,6 +22,7 @@
 		7E51A1122F00000000AA0001 /* PanelModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1132F00000000AA0001 /* PanelModel.swift */; };
 		7E51A1142F00000000AA0001 /* LocationWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1152F00000000AA0001 /* LocationWatcher.swift */; };
 		7E51A1162F00000000AA0001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1172F00000000AA0001 /* ContentView.swift */; };
+		A0BA20261224000000000001 /* HomeBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0BA20261224000000000002 /* HomeBar.swift */; };
 		7E51A1182F00000000AA0001 /* NoConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1192F00000000AA0001 /* NoConnectionView.swift */; };
 		7E51A1202F00000000AA0001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1212F00000000AA0001 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
@@ -44,6 +45,7 @@
 		7E51A1132F00000000AA0001 /* PanelModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelModel.swift; sourceTree = "<group>"; };
 		7E51A1152F00000000AA0001 /* LocationWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationWatcher.swift; sourceTree = "<group>"; };
 		7E51A1172F00000000AA0001 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A0BA20261224000000000002 /* HomeBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeBar.swift; sourceTree = "<group>"; };
 		7E51A1192F00000000AA0001 /* NoConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoConnectionView.swift; sourceTree = "<group>"; };
 		7E51A1212F00000000AA0001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -117,6 +119,7 @@
 				7E51A1132F00000000AA0001 /* PanelModel.swift */,
 				7E51A1152F00000000AA0001 /* LocationWatcher.swift */,
 				7E51A1172F00000000AA0001 /* ContentView.swift */,
+				A0BA20261224000000000002 /* HomeBar.swift */,
 				7E51A1192F00000000AA0001 /* NoConnectionView.swift */,
 				7E51A1212F00000000AA0001 /* SettingsView.swift */,
 				7E51A0022F00000000AA0001 /* ZoneStore.swift */,
@@ -237,6 +240,7 @@
 				7E51A1122F00000000AA0001 /* PanelModel.swift in Sources */,
 				7E51A1142F00000000AA0001 /* LocationWatcher.swift in Sources */,
 				7E51A1162F00000000AA0001 /* ContentView.swift in Sources */,
+				A0BA20261224000000000001 /* HomeBar.swift in Sources */,
 				7E51A1182F00000000AA0001 /* NoConnectionView.swift in Sources */,
 				7E51A1202F00000000AA0001 /* SettingsView.swift in Sources */,
 				7E51A0012F00000000AA0001 /* ZoneStore.swift in Sources */,

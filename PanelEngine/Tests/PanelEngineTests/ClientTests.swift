@@ -21,7 +21,8 @@ import Testing
                                     .updateRequest(incremental: true, width: 64, height: 48)])
         #expect(memory.house == SavedZone(manager: server.discoveryAddress, panel: server.panelAddress,
                                           query: PanelDescription.test().query(for: "House"),
-                                          served: PanelDescription.test().served(as: kind == .store ? "HomeTouch" : "Test")))
+                                          served: PanelDescription.test().served(as: kind == .store ? "HomeTouch" : "Test"),
+                                          isTest: false))
     }
 
     @Test func aLostQueryIsSentAgain() async throws {

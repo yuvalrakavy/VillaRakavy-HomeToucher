@@ -1,6 +1,9 @@
 /* The panel's picture, for VoiceOver */
 "Panel" = "Panel";
 "Switch home" = "Switch home";
+"Homes and settings" = "Homes and settings";
+"Close" = "Close";
+"Swipe down to switch home or open Settings" = "Swipe down to switch home or open Settings";
 
 /* No connection. The variable is the name of a home. */
 "No connection to %@" = "No connection to %@";
@@ -20,6 +23,7 @@
 "A home is any house or apartment with its own HomeTouch server." = "A home is any house or apartment with its own HomeTouch server.";
 "Looking for homes on this network…" = "Looking for homes on this network…";
 "Select the home by location" = "Select the home by location";
+"Show test homes" = "Show test homes";
 "This panel" = "This panel";
 "Name" = "Name";
 "Every device needs its own name. With a new name, the server treats this device as a new panel." = "Every device needs its own name. With a new name, the server treats this device as a new panel.";

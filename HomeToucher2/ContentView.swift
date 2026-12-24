@@ -15,12 +15,16 @@ struct ContentView: View {
                 .ignoresSafeArea()
             if model.showsNoConnection, let zone = model.settings.zone {
                 GeometryReader { geometry in
-                    NoConnectionView(zone: zone, tryNow: model.tryNow) { model.showsSettings = true }
+                    NoConnectionView(zone: zone, tryNow: model.tryNow) { model.openSettings() }
                         .padding(.bottom, geometry.fold.map { geometry.size.height - $0 } ?? 0)
                 }
             }
             FreeSpaceButtons(model: model)
+            if model.showsBar { HomeBar(model: model) }
+            if model.showsHint { BarHint() }
         }
+        .animation(.snappy, value: model.showsBar)
+        .animation(.default, value: model.showsHint)
         .statusBarHidden()
         .sheet(isPresented: $model.showsSettings, onDismiss: model.settingsClosed) {
             SettingsView(model: model, settings: model.settings)
@@ -83,11 +87,11 @@ private struct PanelButtons: View {
     let width: CGFloat
 
     var body: some View {
-        if model.zoneNames.count > 1 {
-            ZoneMenu(names: model.zoneNames, selected: model.settings.zone, select: model.select)
+        if model.homes.count > 1 {
+            ZoneMenu(names: model.homes, selected: model.settings.zone, select: model.select)
                 .frame(width: width)
         }
-        Button { model.showsSettings = true } label: {
+        Button { model.openSettings() } label: {
             Image(systemName: "gearshape")
                 .font(.title2)
                 .frame(width: width, height: 60)

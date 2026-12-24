@@ -23,16 +23,26 @@ public struct SavedZone: Sendable, Equatable, Codable {
     /// Where the house is, as the server announces it.
     public var latitude: Double?
     public var longitude: Double?
+    /// The server said that it is for tests. Nil until it was heard, also in what older versions saved.
+    public var isTest: Bool?
 
     public init(manager: HostPort? = nil, panel: HostPort? = nil,
                 query: Data? = nil, served: ServedPanel? = nil,
-                latitude: Double? = nil, longitude: Double? = nil) {
+                latitude: Double? = nil, longitude: Double? = nil, isTest: Bool? = nil) {
         self.manager = manager
         self.panel = panel
         self.query = query
         self.served = served
         self.latitude = latitude
         self.longitude = longitude
+        self.isTest = isTest
+    }
+
+    /// Takes over what the server announces. A location that it does not say now stays as it was.
+    public mutating func learn(_ zone: Zone) {
+        latitude = zone.latitude ?? latitude
+        longitude = zone.longitude ?? longitude
+        isTest = zone.isTest
     }
 }
 
@@ -217,10 +227,14 @@ public actor PanelClient {
     private func ask(_ name: String, _ saved: SavedZone?, _ query: Data) async throws -> PanelSession {
         guard let reply = await locate(name, saved?.manager, query) else { throw ClientError.zoneNotFound(name) }
         let session = try await open(reply.panel, expecting: nil)
-        memory.save(SavedZone(manager: reply.manager ?? saved?.manager, panel: reply.panel,
-                              query: query, served: session.served,
-                              latitude: reply.zone?.latitude ?? saved?.latitude,
-                              longitude: reply.zone?.longitude ?? saved?.longitude), for: name)
+        // The app may have learned more since `saved` was read.
+        var known = memory.load(name) ?? saved ?? SavedZone()
+        known.manager = reply.manager ?? known.manager
+        known.panel = reply.panel
+        known.query = query
+        known.served = session.served
+        if let zone = reply.zone { known.learn(zone) }
+        memory.save(known, for: name)
         return session
     }
 

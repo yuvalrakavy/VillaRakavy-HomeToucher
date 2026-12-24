@@ -8,12 +8,9 @@
 
 import Foundation
 import UIKit
-import CoreLocation
+import PanelEngine
 
 let ServiceNameKey = "HomeTouchManagerServiceName"
-let ManagerAddressesKey = "HomeTouchManagers"
-let ManagerLocationslongitudeKey = "HomeTouchManagerlongitudes"
-let ManagerLocationsLatitudeKey = "HomeTouchManagerLatitudes"
 let geoSelectEnabledKey = "GeoSelectEnabled"
 let beaconStateKey = "BeaconState"
 let beaconMajorKey = "BeaconMajor"
@@ -22,11 +19,10 @@ let disableCachingKey = "DisableCaching"
 let useSpecificServerKey = "UseSpecificServer"
 let specificServerAddressKey = "SpecificServerAddress"
 
-public typealias GeoLocation = (longitude: Double, latitude: Double)
 public typealias iBeaconInfo = (major: UInt16, minor: UInt16)
 
 @MainActor
-public class HomeTouchModel {
+class HomeTouchModel {
     public var homeTouchManagerServiceName: String? {
         willSet(serviceName) {
             if serviceName != homeTouchManagerServiceName {
@@ -86,27 +82,20 @@ public class HomeTouchModel {
         }
     }
     
-    public var lastGeoSelectedDomain: String?
+    /// The zones this device knows.
+    let zones = ZoneStore()
 
-    // If lowRes is true, then the resolution is in points and not pixel, e.g. on retina display the bitmaps will be
-    // qouter (if x2) or one ninth of the size (in case of x3), this should yield a much quicker operation with reduced
-    // display resoltion
-    //
-    public var lowRes: Bool {
-        get { return false }
+    /// What to connect to. Nil when no zone was chosen, or when the address entered by hand is unusable.
+    var target: PanelTarget? {
+        guard useSpecificServer else { return homeTouchManagerServiceName.map { .zone($0) } }
+        let host = (specificServerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // An IPv4 address or a host name. Anything else can never connect.
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
+        guard !host.isEmpty, host.unicodeScalars.allSatisfy(allowed.contains),
+              let port = UInt16(exactly: specificServerPort), port > 0 else { return nil }
+        return .direct(HostPort(host: host, port: port))
     }
-    
-    public var homeTouchManagerServiceAddress: Data? {
-        get {
-            return self.homeTouchManagerServiceName != nil ? self.managerAddresses[self.homeTouchManagerServiceName!] : nil
-        }
-    }
-    
-    public var managerAddresses: [String: Data]
-    
-    public var managerLocations: [String: CLLocation]
-    
-    
+
     private var _useSpecificServer: Bool?
     
     public var useSpecificServer: Bool {
@@ -184,61 +173,10 @@ public class HomeTouchModel {
     }
     
     init() {
-        let store = UserDefaults();
-        
-        homeTouchManagerServiceName = store.string(forKey: ServiceNameKey);
-        
-        if let managers = store.dictionary(forKey: ManagerAddressesKey) as? [String: Data] {
-            self.managerAddresses = managers;
-        }
-        else {
-            self.managerAddresses = [String: Data]();
-        }
-        
-        self.managerLocations = [String: CLLocation]()
-        
-        if let longitudes = store.dictionary(forKey: ManagerLocationslongitudeKey) as? [String: Double],
-           let latitudes = store.dictionary(forKey: ManagerLocationsLatitudeKey) as? [String: Double] {
-            
-            for (name, longitude) in longitudes {
-                // The two dictionaries are persisted separately and can desync (a
-                // partial write / older version); skip rather than force-unwrap-trap.
-                if let latitude = latitudes[name] {
-                    self.managerLocations[name] = CLLocation(latitude: latitude, longitude: longitude)
-                }
-            }
-        }
-        
+        homeTouchManagerServiceName = UserDefaults.standard.string(forKey: ServiceNameKey)
         self.defineShortcuts()
     }
-    
-    static func decode<T>(data: Data) -> T {
-        return data.withUnsafeBytes { $0.load(as: T.self)}
-    }
-    
-    struct AddressInfo {
-        var length: UInt8
-        var family: UInt8
-    }
-    
-    static func getDestinationIpV4address(homeTouchManagerService: NetService) -> Data? {
-        if let addresses = homeTouchManagerService.addresses {
-            for addressData in addresses {
-                // A sockaddr record from the network can be short/empty; load(as:)
-                // would trap on fewer than MemoryLayout<AddressInfo>.size bytes.
-                guard addressData.count >= MemoryLayout<AddressInfo>.size else { continue }
-                let addressInfo: AddressInfo = HomeTouchModel.decode(data: addressData)
-                //let addr: sockaddr_storage = HomeTouchModel.decode(data: addressData)
 
-                if addressInfo.family == UInt8(AF_INET) {
-                    return addressData;
-                }
-            }
-        }
-        
-        return nil;
-    }
-    
     private var _beaconState: Bool?
     private var _beaconInfo: iBeaconInfo?
     
@@ -280,93 +218,17 @@ public class HomeTouchModel {
         }
     }
     
-    public func add(service: NetService) {
-        let store = UserDefaults()
-        var modified = false
-        
-        if let address = HomeTouchModel.getDestinationIpV4address(homeTouchManagerService: service) {
-            if let existingServiceAddress = self.managerAddresses[service.name], address == existingServiceAddress {
-                // Do nothing since the service is already there
-            }
-            else {
-                self.managerAddresses[service.name] = address
-                store.setValue(self.managerAddresses, forKey: ManagerAddressesKey)
-                modified = true
-            }
-        }
-        
-        if let geoLocation = self.getServiceGeoLocation(service) {
-            self.managerLocations[service.name] = geoLocation
-            self.storeLocations(store)
-            modified = true
-        }
-        
-        if modified {
-            store.synchronize()
-            self.defineShortcuts()
-        }
+    func remove(zone name: String) {
+        zones.remove(name)
+        if name == homeTouchManagerServiceName { homeTouchManagerServiceName = nil }
+        defineShortcuts()
     }
-    
-    public func getServiceGeoLocation(_ service: NetService) -> CLLocation? {
-        if let txtRecordData = service.txtRecordData() {
-            let txtRecord = NetService.dictionary(fromTXTRecord: txtRecordData)
-            
-            if let longitudeData = txtRecord["longitude"], let latitudeData = txtRecord["latitude"],
-                let longitudeString = String(bytes: longitudeData, encoding: String.Encoding.utf8),
-                let latitudeString = String(bytes: latitudeData, encoding: String.Encoding.utf8),
-                let longitude = Double(longitudeString),
-                let latitude = Double(latitudeString)
-            {
-                return CLLocation(latitude: latitude, longitude: longitude)
-            }
-        }
-        
-        return nil
-    }
-    
-    private func storeLocations(_ store: UserDefaults) {
-        var longitudes = [String: Double]()
-        var latitudes = [String: Double]()
-        
-        self.managerLocations.forEach { (name, location) in
-            longitudes[name] = location.coordinate.longitude
-            latitudes[name] = location.coordinate.latitude
-        }
-        
-        store.setValue(longitudes, forKey: ManagerLocationslongitudeKey)
-        store.setValue(latitudes, forKey:ManagerLocationsLatitudeKey)
-    }
-    
-    public func remove(serviceName: String) {
-        let store = UserDefaults()
-        var modified = false
-        
-        if let _ = self.managerAddresses.removeValue(forKey: serviceName) {
-            if serviceName == self.homeTouchManagerServiceName {
-                self.homeTouchManagerServiceName = nil
-                modified = true
-            }
-            
-            store.setValue(self.managerAddresses, forKey: ManagerAddressesKey)
-            modified = true
-        }
-        
-        if let _ = self.managerLocations.removeValue(forKey: serviceName) {
-            self.storeLocations(store)
-            modified = true
-        }
-        
-        if modified {
-            store.synchronize()
-            self.defineShortcuts()
-        }
-    }
-    
+
     public func defineShortcuts() {
         if UIApplication.shared.shortcutItems != nil {
             var shortcuts : [UIApplicationShortcutItem] = []
             
-            for (name, _) in self.managerAddresses {
+            for name in zones.names {
                 shortcuts.append(UIApplicationShortcutItem(type: "HomeTouchManager", localizedTitle: name))
             }
             

@@ -370,7 +370,7 @@ extension PanelDescription {
 
 extension PanelClient.Timing {
     static let test = PanelClient.Timing(locate: .seconds(2), connect: .seconds(2), startup: .seconds(2),
-                                         settle: .milliseconds(50), retry: [.milliseconds(50)])
+                                         settle: .milliseconds(150), retry: [.milliseconds(50)])
 }
 
 /// Waits until `condition` holds. False when it does not within the limit.

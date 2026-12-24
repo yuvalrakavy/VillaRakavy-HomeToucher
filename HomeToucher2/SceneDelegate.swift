@@ -13,12 +13,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
 
-    // sceneWillEnterForeground also fires on the very first launch (unlike the old
-    // applicationWillEnterForeground), where the view controller is already starting
-    // its own connection. Skip that first call so reconnect() only runs when the app
-    // actually returns from the background.
-    private var hasBeenInForeground = false
-
     private var homeTouchController: HomeTouchViewController? {
         return window?.rootViewController as? HomeTouchViewController
     }
@@ -26,7 +20,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         // Launch via Home screen quick action.
         if let shortcut = connectionOptions.shortcutItem {
-            homeTouchController?.changeCurrentHomeTouchManager(name: shortcut.localizedTitle)
+            homeTouchController?.select(zone: shortcut.localizedTitle)
         }
 
         // Launch via URL (hometoucher://<manager-name>).
@@ -35,26 +29,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    func sceneWillResignActive(_ scene: UIScene) {
-        NSLog("-> sceneWillResignActive");
-    }
-
     func sceneDidEnterBackground(_ scene: UIScene) {
-        NSLog("-> sceneDidEnterBackground");
+        homeTouchController?.enteredBackground()
     }
 
+    // Also called on launch, before the view appears. Nothing happens then.
     func sceneWillEnterForeground(_ scene: UIScene) {
-        guard hasBeenInForeground else {
-            hasBeenInForeground = true
-            return
-        }
-
-        NSLog("-> sceneWillEnterForeground: calling homeTouchController?.reconnect()");
-        homeTouchController?.reconnect()
-    }
-
-    func sceneDidBecomeActive(_ scene: UIScene) {
-        NSLog("-> sceneDidBecomeActive");
+        homeTouchController?.willEnterForeground()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -64,13 +45,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
-        homeTouchController?.changeCurrentHomeTouchManager(name: shortcutItem.localizedTitle)
+        homeTouchController?.select(zone: shortcutItem.localizedTitle)
         completionHandler(true)
     }
 
     private func open(url: URL) {
         if let host = url.host {
-            homeTouchController?.changeCurrentHomeTouchManager(name: host)
+            homeTouchController?.select(zone: host)
         }
     }
 }

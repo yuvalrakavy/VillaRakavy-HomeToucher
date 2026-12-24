@@ -62,6 +62,8 @@ struct DiscoveryReply: Sendable, Equatable {
     var panel: HostPort
     /// The numeric address that answered, worth remembering.
     var manager: HostPort?
+    /// The announcement that led there, if there was one.
+    var zone: Zone?
 }
 
 enum Discovery {

@@ -27,6 +27,7 @@ import Testing
         defer { server.stop() }
         let run = Run(zones: FixedZones(batches: [[server.zone]]))
         #expect(await eventually { !run.images.isEmpty })
+        #expect(run.problems.isEmpty, "within one attempt")
     }
 
     @Test func findsItsZoneAmongOthersInLaterBatches() async throws {
@@ -70,7 +71,7 @@ import Testing
         defer { server.stop() }
         let run = Run(zones: NoZones(), memory: TestMemory(SavedZone(panel: server.panelAddress, panelName: "Test")))
         #expect(await eventually { !run.problems.isEmpty })
-        #expect(run.problems[0] == "wrongPanel")
+        #expect(run.problems.first == "wrongPanel")
         #expect(run.images.isEmpty && server.received.isEmpty)
     }
 
@@ -99,9 +100,14 @@ import Testing
         let run = Run(zones: FixedZones(batches: [[server.zone]]))
         #expect(await eventually { !run.images.isEmpty })
         // Folding reports several sizes on the way. Only the last one counts.
-        for width in [70, 80, 90] { await run.client.update(.test(width, 60)) }
+        for width in [70, 80, 90] {
+            await run.client.update(.test(width, 60))
+            try await Task.sleep(for: .milliseconds(30))
+        }
         #expect(await eventually { run.images.last?.width == 90 })
         #expect(run.sizes == [CGSize(width: 64, height: 48), CGSize(width: 90, height: 60)])
+        let asked = Set(server.state.withLock { $0.queries.compactMap { $0["ScreenWidth"] } })
+        #expect(asked == ["64", "90"], "a legacy server restarts for every size it is asked for")
         #expect(run.problems.isEmpty)
     }
 

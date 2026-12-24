@@ -25,11 +25,17 @@ public struct SavedZone: Sendable, Equatable, Codable {
     /// Where the panel named `panelName` was last served.
     public var panel: HostPort?
     public var panelName: String?
+    /// Where the house is, as the server announces it.
+    public var latitude: Double?
+    public var longitude: Double?
 
-    public init(manager: HostPort? = nil, panel: HostPort? = nil, panelName: String? = nil) {
+    public init(manager: HostPort? = nil, panel: HostPort? = nil, panelName: String? = nil,
+                latitude: Double? = nil, longitude: Double? = nil) {
         self.manager = manager
         self.panel = panel
         self.panelName = panelName
+        self.latitude = latitude
+        self.longitude = longitude
     }
 }
 
@@ -149,8 +155,9 @@ public actor PanelClient {
             let saved = memory.load(name)
             if let reply = await locate(name, saved?.manager, panel) {
                 let session = try await open(reply.panel, verify: nil)
-                memory.save(SavedZone(manager: reply.manager ?? saved?.manager, panel: reply.panel,
-                                      panelName: panel.name), for: name)
+                memory.save(SavedZone(manager: reply.manager ?? saved?.manager, panel: reply.panel, panelName: panel.name,
+                                      latitude: reply.zone?.latitude ?? saved?.latitude,
+                                      longitude: reply.zone?.longitude ?? saved?.longitude), for: name)
                 return session
             }
             // Nobody answered, as when the server restarted with another discovery port. The port may have
@@ -168,13 +175,15 @@ public actor PanelClient {
             group.addTask {
                 guard let zone = await zones.find(name) else { return nil }
                 // The legacy server answers on IPv4 only, so that goes first.
-                return await first([
-                    { await Discovery.ask(zone.endpoint, for: panel, ipv4Only: true, timeout: limit) },
-                    {
+                var reply = await first([
+                    { @Sendable in await Discovery.ask(zone.endpoint, for: panel, ipv4Only: true, timeout: limit) },
+                    { @Sendable in
                         try? await Task.sleep(for: .seconds(1))
                         return await Discovery.ask(zone.endpoint, for: panel, timeout: limit)
                     },
                 ])
+                reply?.zone = zone
+                return reply
             }
             if let remembered, let port = NWEndpoint.Port(rawValue: remembered.port) {
                 group.addTask {

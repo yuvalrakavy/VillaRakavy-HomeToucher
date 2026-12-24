@@ -184,6 +184,11 @@ public actor PanelClient {
         active.withLock { $0?.session }?.act(action, on: item)
     }
 
+    /// Someone is reading the screen's list. Without this the server closes a window that is not touched for a while.
+    public nonisolated func reportReading() {
+        active.withLock { $0?.session }?.reportReading()
+    }
+
     // MARK: Connecting
 
     private func connect(_ name: String, as panel: PanelDescription, trySavedPort: Bool) async throws -> PanelSession {

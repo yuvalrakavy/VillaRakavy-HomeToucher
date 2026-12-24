@@ -569,13 +569,13 @@ import Testing
         }
     }
 
-    @Test func aServerThatDoesNotKnowListsGetsNoActions() async throws {
+    @Test(arguments: [[], [("ScreenList", "0")]]) func aServerThatDoesNotKnowListsGetsNoActions(_ more: [(String, String)]) async throws {
         let server = try await FakeServer()
         defer { server.stop() }
         let run = Run(zones: FixedZones(batches: [[server.zone]]))
         #expect(await eventually { !run.images.isEmpty })
         #expect(run.client.act(.press, on: "a.1") == nil)
-        server.push(apiMessage([("Method", "ServerVersion"), ("Version", "1"), ("App", "HomeTouch")]))
+        server.push(apiMessage([("Method", "ServerVersion"), ("Version", "1"), ("App", "HomeTouch")] + more))
         // A script of the legacy system may send any call.
         server.push(Self.prepare(Self.list("a")) + Self.useList)
         await settle(server, run)
@@ -587,6 +587,8 @@ import Testing
     @Test func actionsAreSentAndAnswered() async throws {
         try await withLists { server, run in
             #expect(run.client.act(.press, on: "a1.9") == 1)
+            server.push(Self.version)
+            await settle(server, run)
             #expect(run.client.act(.lower, on: "a1.15") == 2)
             #expect(await eventually {
                 server.received.contains(.api(["Method": "DoAction", "Request": "1", "Item": "a1.9", "Action": "press"]))
@@ -599,6 +601,28 @@ import Testing
             #expect(run.answers.map(\.request) == [1, 2])
             #expect(run.answers.map(\.refusal) == [nil, "gone"])
         }
+    }
+
+    @Test func readingIsReportedAtMostOnceASecond() async throws {
+        func reports(_ server: FakeServer) -> Int { server.received.count { $0 == .api(["Method": "Activity"]) } }
+        try await withLists { server, run in
+            for _ in 1...5 { run.client.reportReading() }
+            // Sent after them on the same connection.
+            run.client.pointer(down: true, x: 1, y: 1)
+            #expect(await eventually { !server.pointers.isEmpty })
+            #expect(reports(server) == 1)
+            try await Task.sleep(for: .milliseconds(1050))
+            run.client.reportReading()
+            #expect(await eventually { reports(server) == 2 })
+        }
+        let old = try await FakeServer()
+        defer { old.stop() }
+        let run = Run(zones: FixedZones(batches: [[old.zone]]))
+        #expect(await eventually { !run.images.isEmpty })
+        run.client.reportReading()
+        run.client.pointer(down: true, x: 1, y: 1)
+        #expect(await eventually { !old.pointers.isEmpty })
+        #expect(reports(old) == 0, "an old server closes the connection on a call it does not know")
     }
 
     @Test func offeredFramesAreFetchedOnceAndThenCached() async throws {

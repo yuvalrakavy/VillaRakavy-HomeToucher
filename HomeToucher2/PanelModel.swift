@@ -87,6 +87,7 @@ final class PanelModel {
             guard let self, isConnected else { return }
             client?.act(action, on: item)
         }
+        view.onReading = { [weak self] in self?.client?.reportReading() }
         view.onHold = { [weak self] in self?.openBar() }
     }
 

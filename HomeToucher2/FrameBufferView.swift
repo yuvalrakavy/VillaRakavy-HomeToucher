@@ -17,6 +17,8 @@ final class FrameBufferView: UIView {
     var onTouch: ((_ down: Bool, _ x: Int, _ y: Int) -> Void)?
     /// Assistive technology used an item of the screen's list.
     var onAction: ((PanelAction, _ item: String) -> Void)?
+    /// VoiceOver moved to an item of the screen's list.
+    var onReading: (() -> Void)?
     /// Two fingers were held on the view.
     var onHold: (() -> Void)?
 
@@ -267,6 +269,10 @@ final class FrameBufferView: UIView {
             hasActed = true
             (accessibilityContainer as? FrameBufferView)?.onAction?(action, item.id)
             return true
+        }
+
+        override func accessibilityElementDidBecomeFocused() {
+            (accessibilityContainer as? FrameBufferView)?.onReading?()
         }
 
         /// Always handled. Otherwise iOS would tap the picture there, whatever is on it by then.

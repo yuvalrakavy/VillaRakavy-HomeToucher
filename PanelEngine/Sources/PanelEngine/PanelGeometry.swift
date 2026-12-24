@@ -112,8 +112,8 @@ public struct PanelGeometry: Equatable, Sendable {
 
     /// Where a part of the picture is in the view.
     public func place(_ part: CGRect) -> CGRect {
-        let (x, y) = (frame.width / picture.width, frame.height / picture.height)
-        return CGRect(x: frame.minX + part.minX * x, y: frame.minY + part.minY * y,
-                      width: part.width * x, height: part.height * y)
+        let ratio = frame.width / picture.width
+        return CGRect(x: frame.minX + part.minX * ratio, y: frame.minY + part.minY * ratio,
+                      width: part.width * ratio, height: part.height * ratio)
     }
 }

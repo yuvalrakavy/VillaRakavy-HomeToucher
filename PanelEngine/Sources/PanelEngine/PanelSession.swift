@@ -59,6 +59,7 @@ actor PanelSession {
     private var prepared = Prepared.nothing
     /// The number of the latest action. Nil until the server says that it knows screen lists.
     private let lastRequest = Mutex<Int?>(nil)
+    private let lastActivity = Mutex<ContinuousClock.Instant?>(nil)
 
     nonisolated let served: ServedPanel
     nonisolated var width: Int { served.width }
@@ -196,6 +197,18 @@ actor PanelSession {
         guard let request else { return nil }
         sendApi([("Method", "DoAction"), ("Request", "\(request)"), ("Item", item), ("Action", action.rawValue)])
         return request
+    }
+
+    /// Tells the server that someone is reading the screen without touching it, at most once a second.
+    nonisolated func reportReading() {
+        guard lastRequest.withLock({ $0 != nil }) else { return }
+        let isDue = lastActivity.withLock { last in
+            let now = ContinuousClock.now
+            if let last, now - last < .seconds(1) { return false }
+            last = now
+            return true
+        }
+        if isDue { sendApi([("Method", "Activity")]) }
     }
 
     /// Answers a play message. The server ignores a report about any sound but its latest.

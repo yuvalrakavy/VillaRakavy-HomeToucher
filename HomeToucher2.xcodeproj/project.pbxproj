@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		7E00CFEF23EC51CB0071CE1D /* CacheManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E00CFEE23EC51CB0071CE1D /* CacheManager.swift */; };
+		7E37E912309552EE00EF64B9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E37E911309552EE00EF64B9 /* SceneDelegate.swift */; };
 		7E3FCE531DC9E7A000E14995 /* FrameBufferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */; };
 		7E3FCE5A1DCA4BDC00E14995 /* PromisedLand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3FCE591DCA4BDC00E14995 /* PromisedLand.swift */; };
 		7E5269941E054CEC0080143A /* PropertiesBytes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E5269931E054CEC0080143A /* PropertiesBytes.swift */; };
@@ -36,6 +37,7 @@
 /* Begin PBXFileReference section */
 		7E00CFEE23EC51CB0071CE1D /* CacheManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheManager.swift; sourceTree = "<group>"; };
 		7E25BABB241D20C4002B7E0D /* IQKeyboardManagerSwift.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IQKeyboardManagerSwift.framework; path = Carthage/Build/iOS/IQKeyboardManagerSwift.framework; sourceTree = "<group>"; };
+		7E37E911309552EE00EF64B9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; lineEnding = 0; path = FrameBufferView.swift; sourceTree = "<group>"; xcLanguageSpecificationIdentifier = xcode.lang.swift; };
 		7E3FCE591DCA4BDC00E14995 /* PromisedLand.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PromisedLand.swift; sourceTree = "<group>"; };
 		7E5269931E054CEC0080143A /* PropertiesBytes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PropertiesBytes.swift; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				7E00CFEE23EC51CB0071CE1D /* CacheManager.swift */,
 				7ECF98AD23F0115E00D6643F /* Util.swift */,
 				7ECF98AF23F1C02400D6643F /* FrameUpdater.swift */,
+				7E37E911309552EE00EF64B9 /* SceneDelegate.swift */,
 			);
 			path = HomeToucher2;
 			sourceTree = "<group>";
@@ -276,6 +279,7 @@
 				7E3FCE531DC9E7A000E14995 /* FrameBufferView.swift in Sources */,
 				7EE6B0931DC777A5001BB837 /* HomeTouchModel.swift in Sources */,
 				7EC9E0251E40E35800548B0A /* Beacon.swift in Sources */,
+				7E37E912309552EE00EF64B9 /* SceneDelegate.swift in Sources */,
 				7ECF98AE23F0115E00D6643F /* Util.swift in Sources */,
 				7E7AFF181DF0155C007BF5BE /* PromisedQueue.swift in Sources */,
 				7E00CFEF23EC51CB0071CE1D /* CacheManager.swift in Sources */,

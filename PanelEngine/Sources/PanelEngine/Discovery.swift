@@ -1,3 +1,4 @@
+import dnssd
 import Foundation
 import Network
 
@@ -26,10 +27,34 @@ public struct BonjourZones: ZoneDirectory {
     public init() {}
 
     public func zones() -> AsyncStream<[Zone]> {
+        browse { out, state in if case .found(let zones) = state { out.yield(zones) } }
+    }
+
+    public enum State: Sendable, Equatable {
+        case found([Zone])
+        /// This app may not use the local network. The user can change that in the Settings app.
+        case notAllowed
+    }
+
+    /// Like `zones`, and also tells when iOS does not let this app look for them.
+    public func states() -> AsyncStream<State> {
+        browse { out, state in out.yield(state) }
+    }
+
+    private func browse<T>(_ report: @escaping @Sendable (AsyncStream<T>.Continuation, State) -> Void) -> AsyncStream<T> {
         AsyncStream { out in
             let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_HtVncConf._udp", domain: nil), using: .udp)
             browser.browseResultsChangedHandler = { results, _ in
-                out.yield(results.compactMap(Self.zone).sorted { $0.name < $1.name })
+                report(out, .found(results.compactMap(Self.zone).sorted { $0.name < $1.name }))
+            }
+            browser.stateUpdateHandler = { state in
+                switch state {
+                case .waiting(.dns(DNSServiceErrorType(kDNSServiceErr_PolicyDenied))),
+                     .failed(.dns(DNSServiceErrorType(kDNSServiceErr_PolicyDenied))):
+                    report(out, .notAllowed)
+                default:
+                    break
+                }
             }
             out.onTermination = { _ in browser.cancel() }
             browser.start(queue: DispatchQueue(label: "BonjourZones"))
@@ -62,6 +87,8 @@ struct DiscoveryReply: Sendable, Equatable {
     var panel: HostPort
     /// The numeric address that answered, worth remembering.
     var manager: HostPort?
+    /// The name of the house that answered. Nil from a server that does not say it.
+    var domain: String?
     /// The announcement that led there, if there was one.
     var zone: Zone?
 }
@@ -114,7 +141,11 @@ enum Discovery {
     private static func receive(on connection: NWConnection, _ once: Once<DiscoveryReply>) {
         connection.receiveMessage { data, _, _, error in
             if let data, let panel = Properties.serverAddress(in: data) {
-                once.resume(.success(DiscoveryReply(panel: panel, manager: remoteAddress(of: connection))))
+                once.resume(.success(DiscoveryReply(panel: panel, manager: remoteAddress(of: connection),
+                                                    domain: Properties.unpack(data)["Domain"])))
+            } else if let data, Properties.unpack(data)["Domain"] != nil {
+                // Another house than the query asked for: it says its name and nothing else.
+                once.resume(.failure(ConnectionError.refused))
             } else if let error {
                 once.resume(.failure(error))
             } else {

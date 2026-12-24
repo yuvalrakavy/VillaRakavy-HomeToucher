@@ -13,42 +13,39 @@
 		7E7AFF271DF099CD007BF5BE /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7E7AFF1F1DF099CD007BF5BE /* Localizable.strings */; };
 		7EC4747C1E0AE10B00FCED0C /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7EC4747A1E0AE10B00FCED0C /* InfoPlist.strings */; };
 		7EC4747F1E0AE12E00FCED0C /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7EC4747D1E0AE12E00FCED0C /* InfoPlist.strings */; };
-		7EC9E0251E40E35800548B0A /* Beacon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC9E0241E40E35800548B0A /* Beacon.swift */; };
 		7EE6B07D1DC77702001BB837 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE6B07C1DC77702001BB837 /* AppDelegate.swift */; };
-		7EE6B0821DC77702001BB837 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7EE6B0801DC77702001BB837 /* Main.storyboard */; };
 		7EE6B0841DC77702001BB837 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7EE6B0831DC77702001BB837 /* Assets.xcassets */; };
 		7EE6B0871DC77702001BB837 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7EE6B0851DC77702001BB837 /* LaunchScreen.storyboard */; };
-		7EE6B0931DC777A5001BB837 /* HomeTouchModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE6B08F1DC777A5001BB837 /* HomeTouchModel.swift */; };
-		7EE6B0941DC777A5001BB837 /* HomeTouchViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE6B0901DC777A5001BB837 /* HomeTouchViewController.swift */; };
-		7EE6B0951DC777A5001BB837 /* HomeTouchZoneSelectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE6B0911DC777A5001BB837 /* HomeTouchZoneSelectionViewController.swift */; };
-		7EF73A67253ED94B00F41CC6 /* IQKeyboardManagerSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 7EF73A66253ED94B00F41CC6 /* IQKeyboardManagerSwift */; };
 		7E51A0012F00000000AA0001 /* ZoneStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A0022F00000000AA0001 /* ZoneStore.swift */; };
 		7E51A0032F00000000AA0001 /* PanelEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 7E51A0042F00000000AA0001 /* PanelEngine */; };
+		7E51A1102F00000000AA0001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1112F00000000AA0001 /* AppSettings.swift */; };
+		7E51A1122F00000000AA0001 /* PanelModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1132F00000000AA0001 /* PanelModel.swift */; };
+		7E51A1142F00000000AA0001 /* LocationWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1152F00000000AA0001 /* LocationWatcher.swift */; };
+		7E51A1162F00000000AA0001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1172F00000000AA0001 /* ContentView.swift */; };
+		7E51A1182F00000000AA0001 /* NoConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1192F00000000AA0001 /* NoConnectionView.swift */; };
+		7E51A1202F00000000AA0001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E51A1212F00000000AA0001 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		7E25BABB241D20C4002B7E0D /* IQKeyboardManagerSwift.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IQKeyboardManagerSwift.framework; path = Carthage/Build/iOS/IQKeyboardManagerSwift.framework; sourceTree = "<group>"; };
 		7E37E911309552EE00EF64B9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; lineEnding = 0; path = FrameBufferView.swift; sourceTree = "<group>"; xcLanguageSpecificationIdentifier = xcode.lang.swift; };
 		7E7AFF1D1DF099CD007BF5BE /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Localizable.strings; sourceTree = "<group>"; };
 		7E7AFF201DF099CD007BF5BE /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = Localizable.strings; sourceTree = "<group>"; };
 		7EC4747B1E0AE10B00FCED0C /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = InfoPlist.strings; sourceTree = "<group>"; };
 		7EC4747E1E0AE12E00FCED0C /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = InfoPlist.strings; sourceTree = "<group>"; };
-		7EC474841E0AF32C00FCED0C /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/Main.strings; sourceTree = "<group>"; };
-		7EC4BCC21E25674B00D0A4A6 /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
-		7EC9E0241E40E35800548B0A /* Beacon.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Beacon.swift; sourceTree = "<group>"; };
 		7EE6B0791DC77702001BB837 /* HomeToucher2.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HomeToucher2.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7EE6B07C1DC77702001BB837 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = HomeToucher2/AppDelegate.swift; sourceTree = SOURCE_ROOT; };
-		7EE6B0811DC77702001BB837 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		7EE6B0831DC77702001BB837 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7EE6B0861DC77702001BB837 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		7EE6B0881DC77702001BB837 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		7EE6B08F1DC777A5001BB837 /* HomeTouchModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HomeTouchModel.swift; sourceTree = "<group>"; };
-		7EE6B0901DC777A5001BB837 /* HomeTouchViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; lineEnding = 0; path = HomeTouchViewController.swift; sourceTree = "<group>"; xcLanguageSpecificationIdentifier = xcode.lang.swift; };
-		7EE6B0911DC777A5001BB837 /* HomeTouchZoneSelectionViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HomeTouchZoneSelectionViewController.swift; sourceTree = "<group>"; };
 		7EECE6C0230F541300151773 /* PromiseKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PromiseKit.framework; path = Carthage/Build/iOS/PromiseKit.framework; sourceTree = "<group>"; };
-		7EFDF08B2528E60B00F5F667 /* IQKeyboardManager.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IQKeyboardManager.framework; path = Carthage/Build/iOS/IQKeyboardManager.framework; sourceTree = "<group>"; };
 		7E51A0022F00000000AA0001 /* ZoneStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoneStore.swift; sourceTree = "<group>"; };
+		7E51A1112F00000000AA0001 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		7E51A1132F00000000AA0001 /* PanelModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelModel.swift; sourceTree = "<group>"; };
+		7E51A1152F00000000AA0001 /* LocationWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationWatcher.swift; sourceTree = "<group>"; };
+		7E51A1172F00000000AA0001 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		7E51A1192F00000000AA0001 /* NoConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoConnectionView.swift; sourceTree = "<group>"; };
+		7E51A1212F00000000AA0001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -57,7 +54,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				7E51A0032F00000000AA0001 /* PanelEngine in Frameworks */,
-				7EF73A67253ED94B00F41CC6 /* IQKeyboardManagerSwift in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -82,20 +78,9 @@
 			path = he.lproj;
 			sourceTree = "<group>";
 		};
-		7EC474801E0AE3B700FCED0C /* Base.lproj */ = {
-			isa = PBXGroup;
-			children = (
-				7EE6B0801DC77702001BB837 /* Main.storyboard */,
-			);
-			name = Base.lproj;
-			sourceTree = "<group>";
-		};
 		7EC4BCC11E25674B00D0A4A6 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				7EFDF08B2528E60B00F5F667 /* IQKeyboardManager.framework */,
-				7E25BABB241D20C4002B7E0D /* IQKeyboardManagerSwift.framework */,
-				7EC4BCC21E25674B00D0A4A6 /* CoreBluetooth.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -121,18 +106,19 @@
 		7EE6B07B1DC77702001BB837 /* HomeToucher2 */ = {
 			isa = PBXGroup;
 			children = (
-				7EC474801E0AE3B700FCED0C /* Base.lproj */,
 				7E7AFF191DF099CD007BF5BE /* en.lproj */,
 				7E7AFF1E1DF099CD007BF5BE /* he.lproj */,
-				7EE6B08F1DC777A5001BB837 /* HomeTouchModel.swift */,
-				7EE6B0901DC777A5001BB837 /* HomeTouchViewController.swift */,
-				7EE6B0911DC777A5001BB837 /* HomeTouchZoneSelectionViewController.swift */,
 				7EE6B07C1DC77702001BB837 /* AppDelegate.swift */,
 				7EE6B0831DC77702001BB837 /* Assets.xcassets */,
 				7EE6B0851DC77702001BB837 /* LaunchScreen.storyboard */,
 				7EE6B0881DC77702001BB837 /* Info.plist */,
 				7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */,
-				7EC9E0241E40E35800548B0A /* Beacon.swift */,
+				7E51A1112F00000000AA0001 /* AppSettings.swift */,
+				7E51A1132F00000000AA0001 /* PanelModel.swift */,
+				7E51A1152F00000000AA0001 /* LocationWatcher.swift */,
+				7E51A1172F00000000AA0001 /* ContentView.swift */,
+				7E51A1192F00000000AA0001 /* NoConnectionView.swift */,
+				7E51A1212F00000000AA0001 /* SettingsView.swift */,
 				7E51A0022F00000000AA0001 /* ZoneStore.swift */,
 				7E37E911309552EE00EF64B9 /* SceneDelegate.swift */,
 			);
@@ -158,7 +144,6 @@
 			name = HomeToucher2;
 			packageProductDependencies = (
 				7E51A0042F00000000AA0001 /* PanelEngine */,
-				7EF73A66253ED94B00F41CC6 /* IQKeyboardManagerSwift */,
 			);
 			productName = HomeToucher2;
 			productReference = 7EE6B0791DC77702001BB837 /* HomeToucher2.app */;
@@ -195,7 +180,6 @@
 			mainGroup = 7EE6B0701DC77702001BB837;
 			packageReferences = (
 				7E51A0052F00000000AA0001 /* XCLocalSwiftPackageReference "PanelEngine" */,
-				7EF73A65253ED94B00F41CC6 /* XCRemoteSwiftPackageReference "IQKeyboardManager" */,
 			);
 			productRefGroup = 7EE6B07A1DC77702001BB837 /* Products */;
 			projectDirPath = "";
@@ -217,7 +201,6 @@
 				7E7AFF271DF099CD007BF5BE /* Localizable.strings in Resources */,
 				7EE6B0871DC77702001BB837 /* LaunchScreen.storyboard in Resources */,
 				7EE6B0841DC77702001BB837 /* Assets.xcassets in Resources */,
-				7EE6B0821DC77702001BB837 /* Main.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,14 +232,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7EE6B0951DC777A5001BB837 /* HomeTouchZoneSelectionViewController.swift in Sources */,
 				7E3FCE531DC9E7A000E14995 /* FrameBufferView.swift in Sources */,
-				7EE6B0931DC777A5001BB837 /* HomeTouchModel.swift in Sources */,
-				7EC9E0251E40E35800548B0A /* Beacon.swift in Sources */,
+				7E51A1102F00000000AA0001 /* AppSettings.swift in Sources */,
+				7E51A1122F00000000AA0001 /* PanelModel.swift in Sources */,
+				7E51A1142F00000000AA0001 /* LocationWatcher.swift in Sources */,
+				7E51A1162F00000000AA0001 /* ContentView.swift in Sources */,
+				7E51A1182F00000000AA0001 /* NoConnectionView.swift in Sources */,
+				7E51A1202F00000000AA0001 /* SettingsView.swift in Sources */,
 				7E51A0012F00000000AA0001 /* ZoneStore.swift in Sources */,
 				7E37E912309552EE00EF64B9 /* SceneDelegate.swift in Sources */,
 				7EE6B07D1DC77702001BB837 /* AppDelegate.swift in Sources */,
-				7EE6B0941DC777A5001BB837 /* HomeTouchViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -293,15 +278,6 @@
 				7EC4747E1E0AE12E00FCED0C /* he */,
 			);
 			name = InfoPlist.strings;
-			sourceTree = "<group>";
-		};
-		7EE6B0801DC77702001BB837 /* Main.storyboard */ = {
-			isa = PBXVariantGroup;
-			children = (
-				7EE6B0811DC77702001BB837 /* Base */,
-				7EC474841E0AF32C00FCED0C /* he */,
-			);
-			name = Main.storyboard;
 			sourceTree = "<group>";
 		};
 		7EE6B0851DC77702001BB837 /* LaunchScreen.storyboard */ = {
@@ -517,23 +493,7 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		7EF73A65253ED94B00F41CC6 /* XCRemoteSwiftPackageReference "IQKeyboardManager" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/hackiftekhar/IQKeyboardManager";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 6.5.6;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
 /* Begin XCSwiftPackageProductDependency section */
-		7EF73A66253ED94B00F41CC6 /* IQKeyboardManagerSwift */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7EF73A65253ED94B00F41CC6 /* XCRemoteSwiftPackageReference "IQKeyboardManager" */;
-			productName = IQKeyboardManagerSwift;
-		};
 		7E51A0042F00000000AA0001 /* PanelEngine */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PanelEngine;

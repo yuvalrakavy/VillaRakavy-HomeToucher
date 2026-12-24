@@ -1,26 +1,42 @@
 import CoreGraphics
 
-/// The part of a view that the panel fills.
+/// The part of a view that the panel fills, and the panel's size and safe area in pixels.
 ///
-/// A folded iPhone Duo keeps a strip clear on one side only, and turning it over moves the strip to the
-/// other side. The servers know nothing of the strip: the panel is that much narrower, and only the
-/// place of its picture changes. So turning the phone over needs no other panel.
+/// An iPhone Duo keeps a strip clear on one side only, and turning it over moves the strip to the other
+/// side. The servers know nothing of the strip: the panel is that much narrower, and only the place of its
+/// picture changes. So turning the phone over needs no other panel.
+///
+/// Panels are designed for landscape. In a tall window the panel has the size the window would have on its
+/// side, and its picture is shown smaller. A phone that stands half open, like a small laptop, has a tall
+/// window too: the picture is on the upper half, which stands.
 public struct PanelArea: Equatable, Sendable {
     /// In points.
     public let frame: CGRect
-    /// In pixels, as the servers want them. The same on both sides.
+    /// In pixels, as the servers want them.
     public let width: Int
     public let height: Int
+    public let safeTop: Int
+    public let safeBottom: Int
+    /// The same on both sides.
     public let safeSide: Int
 
-    /// `safeLeft` and `safeRight` are in points, `scale` is the screen's pixels per point.
-    public init(view: CGSize, safeLeft: CGFloat, safeRight: CGFloat, scale: CGFloat) {
+    /// The view's size and safe area are in points, `scale` is the screen's pixels per point.
+    /// `fold` is the top of a fold across the view, while the device is folded there.
+    public init(view: CGSize, safeTop: CGFloat = 0, safeBottom: CGFloat = 0,
+                safeLeft: CGFloat, safeRight: CGFloat, fold: CGFloat? = nil, scale: CGFloat) {
         let left = Int(safeLeft * scale), right = Int(safeRight * scale)
-        safeSide = min(left, right)
-        width = max(0, Int(view.width * scale) - abs(left - right))
-        height = Int(view.height * scale)
-        frame = CGRect(x: CGFloat(left - safeSide) / scale, y: 0,
-                       width: max(0, view.width - CGFloat(abs(left - right)) / scale), height: view.height)
+        let strip = abs(left - right)
+        let across = max(0, Int(view.width * scale) - strip), down = Int(view.height * scale)
+        let isTall = down > across
+        (width, height) = isTall ? (down, across) : (across, down)
+        // Also in a tall window, where they are not needed: turned on its side, the panel needs them.
+        self.safeTop = Int(safeTop * scale)
+        self.safeBottom = Int(safeBottom * scale)
+        safeSide = isTall ? 0 : min(left, right)
+        let top = isTall ? safeTop : 0
+        let bottom = isTall ? fold ?? view.height - safeBottom : view.height
+        frame = CGRect(x: CGFloat(left - min(left, right)) / scale, y: top,
+                       width: max(0, view.width - CGFloat(strip) / scale), height: max(0, bottom - top))
     }
 }
 

@@ -2,56 +2,72 @@
 //  SceneDelegate.swift
 //  HomeToucher2
 //
-//  Owns the app's single window scene. UIKit creates the window and loads the
-//  Main storyboard's initial HomeTouchViewController for us (UISceneStoryboardFile
-//  in Info.plist); this class only forwards scene life-cycle events to it.
+//  Owns the app's single window. The screens are SwiftUI; UIKit is needed here for the
+//  shake, the Home screen quick actions and the panel's picture.
 //
 
+import SwiftUI
 import UIKit
 
-class SceneDelegate: UIResponder, UIWindowSceneDelegate {
-
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    private var homeTouchController: HomeTouchViewController? {
-        return window?.rootViewController as? HomeTouchViewController
-    }
+    private let model = PanelModel()
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        // Launch via Home screen quick action.
-        if let shortcut = connectionOptions.shortcutItem {
-            homeTouchController?.select(zone: shortcut.localizedTitle)
-        }
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = ShakeWindow(windowScene: scene)
+        window.onShake = { [model] in model.showsSettings = true }
+        window.rootViewController = PanelHostingController(rootView: ContentView(model: model))
+        window.backgroundColor = .black
+        window.makeKeyAndVisible()
+        self.window = window
 
-        // Launch via URL (hometoucher://<manager-name>).
-        if let urlContext = connectionOptions.urlContexts.first {
-            open(url: urlContext.url)
-        }
+        if let action = connectionOptions.shortcutItem { model.perform(action) }
+        if let url = connectionOptions.urlContexts.first?.url { open(url) }
     }
 
-    func sceneDidEnterBackground(_ scene: UIScene) {
-        homeTouchController?.enteredBackground()
+    func sceneDidBecomeActive(_ scene: UIScene) { model.becameActive() }
+
+    func sceneDidEnterBackground(_ scene: UIScene) { model.enteredBackground() }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let url = contexts.first?.url { open(url) }
     }
 
-    // Also called on launch, before the view appears. Nothing happens then.
-    func sceneWillEnterForeground(_ scene: UIScene) {
-        homeTouchController?.willEnterForeground()
-    }
-
-    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        if let urlContext = URLContexts.first {
-            open(url: urlContext.url)
-        }
-    }
-
-    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
-        homeTouchController?.select(zone: shortcutItem.localizedTitle)
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        model.perform(shortcutItem)
         completionHandler(true)
     }
 
-    private func open(url: URL) {
-        if let host = url.host {
-            homeTouchController?.select(zone: host)
+    /// hometoucher://<zone name>
+    private func open(_ url: URL) {
+        if let name = url.host { model.select(zone: name) }
+    }
+}
+
+/// Panels are made for landscape, so a phone's small screen shows nothing else. Large screens, an iPad's
+/// or an open iPhone Duo's, may be held either way.
+private final class PanelHostingController: UIHostingController<ContentView> {
+    private var isLarge: Bool { traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { isLarge ? .all : .landscape }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (self: Self, _) in
+            self.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
+    }
+}
+
+/// Receives the shake wherever the focus is, also while a sheet is closing.
+private final class ShakeWindow: UIWindow {
+    var onShake: (() -> Void)?
+
+    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        super.motionEnded(motion, with: event)
+        if motion == .motionShake { onShake?() }
     }
 }

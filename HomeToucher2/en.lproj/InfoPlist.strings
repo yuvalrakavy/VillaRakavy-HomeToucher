@@ -1,8 +1,2 @@
-/* 
-  InfoPlist.strings
-  HomeToucher2
-
-  Created by Yuval Rakavy on 21/12/2016.
-  Copyright © 2016 Yuval Rakavy. All rights reserved.
-*/
-"NSLocationWhenInUseUsageDescription" = "Automatically select domain based on your location";
+"NSLocalNetworkUsageDescription" = "HomeToucher finds and shows the panels of your house's HomeTouch server on this network.";
+"NSLocationWhenInUseUsageDescription" = "Selects the house you are at, if you turn that on in Settings.";

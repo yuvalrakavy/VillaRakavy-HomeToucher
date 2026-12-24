@@ -30,6 +30,10 @@ final class FakeServer: Sendable {
         var height = 48
         var name = "Test"
         var digest = ""
+        /// The house's name in discovery replies. Today's servers do not send it.
+        var domain: String?
+        /// Whether a query for another house gets only this house's name.
+        var refusesOthers = false
         var dropQueries = 0
         var silentDiscovery = false
         /// How long the panel's port stays closed after a size change.
@@ -151,7 +155,9 @@ final class FakeServer: Sendable {
             }
             if reply {
                 let address = self.panelAddress
-                connection.send(content: Properties.pack([("Server", address.host), ("Port", "\(address.port)"), ("ConnectDelay", "0")]),
+                let (domain, refuses) = self.state.withLock { ($0.domain, $0.refusesOthers && $0.domain != query["Domain"]) }
+                let panel = [("Server", address.host), ("Port", "\(address.port)"), ("ConnectDelay", "0")]
+                connection.send(content: Properties.pack((refuses ? [] : panel) + (domain.map { [("Domain", $0)] } ?? [])),
                                 completion: .idempotent)
             }
             self.answer(connection)

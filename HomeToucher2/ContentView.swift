@@ -1,0 +1,134 @@
+//
+//  ContentView.swift
+//  HomeToucher2
+//
+
+import PanelEngine
+import SwiftUI
+
+struct ContentView: View {
+    @Bindable var model: PanelModel
+
+    var body: some View {
+        ZStack {
+            PanelPicture(model: model, isDimmed: !model.isConnected)
+                .ignoresSafeArea()
+            if model.showsNoConnection, let target = model.settings.target {
+                GeometryReader { geometry in
+                    NoConnectionView(target: target, tryNow: model.tryNow) { model.showsSettings = true }
+                        .padding(.bottom, geometry.fold.map { geometry.size.height - $0 } ?? 0)
+                }
+            }
+            FreeSpaceButtons(model: model)
+        }
+        .statusBarHidden()
+        .sheet(isPresented: $model.showsSettings, onDismiss: model.settingsClosed) {
+            SettingsView(model: model, settings: model.settings)
+        }
+    }
+}
+
+/// The panel itself: exact pixels, and a finger's press and release, are UIKit's job.
+private struct PanelPicture: UIViewRepresentable {
+    let model: PanelModel
+    let isDimmed: Bool
+
+    func makeUIView(context: Context) -> FrameBufferView {
+        let view = FrameBufferView()
+        model.attach(view)
+        return view
+    }
+
+    func updateUIView(_ view: FrameBufferView, context: Context) {
+        view.isDimmed = isDimmed
+    }
+}
+
+private extension GeometryProxy {
+    /// The top of the fold, while an iPhone Duo is half open with the fold running from side to side.
+    var fold: CGFloat? {
+        guard #available(iOS 27.1, *) else { return nil }
+        return reservedRegions(kind: .division).first { $0.isActive && $0.frame.width > $0.frame.height }?.frame.minY
+    }
+}
+
+/// Buttons where the panel leaves space: in the strip that an iPhone Duo keeps clear on one side,
+/// and below the picture in a tall window. Elsewhere the panel uses the whole screen.
+private struct FreeSpaceButtons: View {
+    let model: PanelModel
+
+    var body: some View {
+        GeometryReader { geometry in
+            let insets = geometry.safeAreaInsets
+            let size = geometry.size
+            let strip = abs(insets.leading - insets.trailing)
+            // The picture is as wide as the window, with the window's proportions turned.
+            let below = size.height > size.width ? (size.height - size.width * size.width / size.height) / 2 : 0
+            if strip >= 44 {
+                VStack(spacing: 24) { PanelButtons(model: model, width: strip) }
+                    .position(x: insets.leading > insets.trailing ? -strip / 2 : size.width + strip / 2, y: size.height / 2)
+            } else if below >= 90 {
+                HStack(spacing: 24) { PanelButtons(model: model, width: 120) }
+                    .position(x: size.width / 2, y: size.height - 50)
+            }
+        }
+        .foregroundStyle(.white.opacity(0.75))
+        // The strip is on a side of the phone, whatever the language.
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+private struct PanelButtons: View {
+    let model: PanelModel
+    let width: CGFloat
+
+    var body: some View {
+        if model.zoneNames.count > 1 {
+            ZoneMenu(names: model.zoneNames, selected: model.settings.usesAddress ? nil : model.settings.zone,
+                     select: model.select)
+                .frame(width: width)
+        }
+        Button { model.showsSettings = true } label: {
+            Image(systemName: "gearshape")
+                .font(.title2)
+                .frame(width: width, height: 60)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("Settings")
+    }
+}
+
+private struct ZoneMenu: View {
+    let names: [String]
+    let selected: String?
+    let select: (String) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(names, id: \.self) { name in
+                Button { select(name) } label: {
+                    if name == selected {
+                        Label(name, systemImage: "checkmark")
+                    } else {
+                        Text(name)
+                    }
+                }
+            }
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "house")
+                    .font(.title2)
+                if let selected {
+                    Text(selected)
+                        .font(.caption2)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .contentShape(.rect)
+        }
+        .accessibilityLabel("Switch home")
+    }
+}

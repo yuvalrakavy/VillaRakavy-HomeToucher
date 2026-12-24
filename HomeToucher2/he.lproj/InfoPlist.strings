@@ -1,8 +1,2 @@
-/* 
-  InfoPlist.strings
-  HomeToucher2
-
-  Created by Yuval Rakavy on 21/12/2016.
-  Copyright © 2016 Yuval Rakavy. All rights reserved.
-*/
-"NSLocationWhenInUseUsageDescription" = "בחר אזור נוכחי בהתבסס על מיקומך";
+"NSLocalNetworkUsageDescription" = "HomeToucher מאתרת ומציגה את מסכי שרת ה-HomeTouch של הבית ברשת הזו.";
+"NSLocationWhenInUseUsageDescription" = "בוחרת את הבית שבו אתה נמצא, אם הפעלת זאת בהגדרות.";

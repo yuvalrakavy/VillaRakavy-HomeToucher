@@ -72,6 +72,15 @@ public struct HostPort: Sendable, Equatable, Codable {
         self.host = host
         self.port = port
     }
+
+    /// An address typed by hand: an IPv4 address or a host name, with a port if it is not 5900.
+    public init?(typed text: String) {
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
+        guard (1...2).contains(parts.count), !parts[0].isEmpty, parts[0].unicodeScalars.allSatisfy(allowed.contains),
+              let port = parts.count == 2 ? UInt16(parts[1]) : 5900, port > 0 else { return nil }
+        self.init(host: String(parts[0]), port: port)
+    }
 }
 
 /// The name/value list used by discovery, in both directions.

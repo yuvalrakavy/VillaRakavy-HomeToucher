@@ -224,44 +224,78 @@ public actor PanelClient {
         return session
     }
 
-    /// Asks the announced server and the remembered address. The first answer wins.
+    /// Asks the server at its remembered address, which also works where Bonjour does not, as over Tailscale.
+    /// Looks for it with Bonjour if there is no such address, no quick answer, or if another house answers.
     private func locate(_ name: String, _ remembered: HostPort?, _ query: Data) async -> DiscoveryReply? {
-        let (zones, limit) = (zones, timing.locate)
-        let end = ContinuousClock.now + limit
-        return await withTaskGroup(of: DiscoveryReply?.self) { group in
-            group.addTask {
-                guard let zone = await zones.find(name) else { return nil }
-                // The legacy server answers on IPv4 only, so that goes first.
-                var reply = await first([
-                    { @Sendable in await Discovery.ask(zone.endpoint, query: query, ipv4Only: true, timeout: limit) },
-                    { @Sendable in
-                        try? await Task.sleep(for: .seconds(1))
-                        return await Discovery.ask(zone.endpoint, query: query, timeout: limit)
-                    },
-                ])
-                reply?.zone = zone
-                return reply
-            }
-            if let remembered, let port = NWEndpoint.Port(rawValue: remembered.port) {
+        enum Step: Sendable { case remembered(DiscoveryReply?), announced(DiscoveryReply?), noAnswerYet, unnamedWillDo, timeIsUp }
+        let (zones, limit, headStart) = (zones, timing.locate, timing.headStart)
+        return await withTaskGroup(of: Step.self) { group in
+            defer { group.cancelAll() }
+            var isLooking = false
+            var unnamed: DiscoveryReply?
+            func look() {
+                guard !isLooking else { return }
+                isLooking = true
+                group.addTask { .announced(await Self.findAndAsk(name, zones, query, limit)) }
                 group.addTask {
-                    // A server found by name is certainly the right one, so it gets a short head start.
-                    try? await Task.sleep(for: .milliseconds(300))
-                    return await Discovery.ask(.hostPort(host: .init(remembered.host), port: port), query: query, timeout: limit)
+                    try? await Task.sleep(for: limit)
+                    return .timeIsUp
                 }
             }
-            group.addTask {
-                try? await Task.sleep(until: end, clock: .continuous)
-                return nil
+            if let remembered, let port = NWEndpoint.Port(rawValue: remembered.port) {
+                // Another house may have this address by now. A new server that sees it is not meant
+                // makes no panel. The query's end mark (two bytes) moves behind the added field.
+                let query = query.dropLast(2) + Properties.pack([("Domain", name)])
+                group.addTask {
+                    .remembered(await Discovery.ask(.hostPort(host: .init(remembered.host), port: port), query: query, timeout: limit))
+                }
+                group.addTask {
+                    try? await Task.sleep(for: headStart)
+                    return .noAnswerYet
+                }
+            } else {
+                look()
             }
-            // The last task is the time limit; the others may end early without an answer.
-            for await reply in group {
-                if reply != nil || ContinuousClock.now >= end {
-                    group.cancelAll()
+            for await step in group {
+                switch step {
+                case .remembered(let reply?) where reply.domain == name:
                     return reply
+                case .remembered(let reply?) where reply.domain == nil:
+                    // Two houses may use the same private address, and this server does not say which one it is.
+                    // So a server that announces the right name is preferred, if it answers soon.
+                    unnamed = reply
+                    look()
+                    group.addTask {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        return .unnamedWillDo
+                    }
+                case .remembered, .noAnswerYet:
+                    look()
+                case .announced(let reply?):
+                    return reply
+                case .announced(nil), .unnamedWillDo:
+                    if let unnamed { return unnamed }
+                case .timeIsUp:
+                    return unnamed
                 }
             }
             return nil
         }
+    }
+
+    /// Finds the server by the name it announces, and asks it.
+    private static func findAndAsk(_ name: String, _ zones: any ZoneDirectory, _ query: Data, _ limit: Duration) async -> DiscoveryReply? {
+        guard let zone = await zones.find(name) else { return nil }
+        // The legacy server answers on IPv4 only, so that goes first.
+        var reply = await first([
+            { @Sendable in await Discovery.ask(zone.endpoint, query: query, ipv4Only: true, timeout: limit) },
+            { @Sendable in
+                try? await Task.sleep(for: .seconds(1))
+                return await Discovery.ask(zone.endpoint, query: query, timeout: limit)
+            },
+        ])
+        reply?.zone = zone
+        return reply
     }
 
     private func open(_ address: HostPort, expecting served: ServedPanel?) async throws -> PanelSession {

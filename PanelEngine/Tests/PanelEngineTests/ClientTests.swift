@@ -60,6 +60,35 @@ import Testing
         #expect(await eventually { !run.images.isEmpty })
     }
 
+    enum Remembered: CaseIterable { case sameHouse, anotherHouse, refusingHouse, unnamedHouse, silent }
+
+    /// A house answers at the remembered address, and one with the right name is announced.
+    @Test(arguments: Remembered.allCases) func theRememberedAddressGoesFirstUnlessItIsAnotherHouse(_ kind: Remembered) async throws {
+        let remembered = try await FakeServer {
+            $0.domain = switch kind {
+            case .sameHouse: "House"
+            case .anotherHouse, .refusingHouse: "Other house"
+            case .unnamedHouse, .silent: nil
+            }
+            $0.silentDiscovery = kind == .silent
+            $0.refusesOthers = kind == .refusingHouse
+        }
+        let announced = try await FakeServer()
+        defer { remembered.stop(); announced.stop() }
+        var timing = PanelClient.Timing.test
+        // Another house must lead to Bonjour at once, not after the wait for an answer.
+        timing.headStart = kind == .silent ? .milliseconds(200) : .seconds(30)
+        timing.locate = .seconds(30)
+        let run = Run(zones: FixedZones(batches: [[announced.zone]]),
+                      memory: TestMemory(SavedZone(manager: remembered.discoveryAddress)), timing: timing)
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(run.problems.isEmpty)
+        #expect(remembered.state.withLock { $0.queries.first?["Domain"] } == "House")
+        #expect(announced.state.withLock { $0.queries.allSatisfy { $0["Domain"] == nil } })
+        #expect(remembered.state.withLock { $0.connectionCount } == (kind == .sameHouse ? 1 : 0))
+        #expect(announced.state.withLock { $0.queries.isEmpty } == (kind == .sameHouse))
+    }
+
     /// The device has another size than last time, so it asks, and nobody answers.
     @Test(arguments: [FakeServer.Kind.legacy, .store]) func fallsBackToTheRememberedPort(_ kind: FakeServer.Kind) async throws {
         let server = try await FakeServer(kind) { $0.silentDiscovery = true }

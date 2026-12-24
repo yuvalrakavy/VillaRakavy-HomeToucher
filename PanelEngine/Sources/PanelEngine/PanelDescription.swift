@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// What this device tells a server about itself in a discovery query.
@@ -24,20 +25,30 @@ public struct PanelDescription: Sendable, Equatable {
     /// Both servers draw for a size, so only another size needs a new connection.
     func sameSize(as other: PanelDescription) -> Bool { width == other.width && height == other.height }
 
-    var query: Data {
-        Properties.pack([
+    /// The discovery query for a server.
+    ///
+    /// `Digest` stands for everything a server must agree on. A server that knows it returns it in front of
+    /// the panel's name, so that a saved port can be checked without asking again. The server's own name is
+    /// part of it, because two houses may use the same addresses.
+    func query(for zone: String) -> Data {
+        let digest = SHA256.hash(data: Properties.pack([("Domain", zone)] + fields))
+        return Properties.pack(fields + [("Digest", digest.prefix(6).map { String(format: "%02x", $0) }.joined())])
+    }
+
+    private var fields: [(String, String)] {
+        [
             ("Name", name),
             ("ScreenWidth", String(width)), ("ScreenHeight", String(height)),
             ("FormFactor", formFactor), ("Device", device), ("Application", "HomeTouch"),
             ("SafeTop", String(safeTop)), ("SafeBottom", String(safeBottom)),
             ("SafeLeft", String(safeLeft)), ("SafeRight", String(safeRight)),
-        ])
+        ]
     }
 }
 
 /// What a server says about a panel in the RFB handshake.
 ///
-/// A new server puts a digest of the panel's settings before the name, and the legacy server converts the
+/// A new server puts the query's digest before the name, and the legacy server converts the
 /// name to its Windows code page. So the name is never read, only compared with an earlier one.
 public struct ServedPanel: Sendable, Equatable, Codable {
     public var name: Data

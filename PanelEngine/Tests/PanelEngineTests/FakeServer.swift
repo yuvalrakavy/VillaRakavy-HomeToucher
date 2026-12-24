@@ -9,7 +9,7 @@ final class FakeServer: Sendable {
     enum Kind: Sendable {
         /// Sends the panel's name, draws in the size of the latest query, offers cached frames.
         case legacy
-        /// The Store after yuvalrakavy/Store#682 and #683: the name starts with a digest of the settings.
+        /// The Store after yuvalrakavy/Store#682 and #683: the name starts with the query's digest, and another digest restarts the panel.
         case digest
         /// Today's Store: always named "HomeTouch", and keeps the size it started with.
         case store
@@ -29,7 +29,7 @@ final class FakeServer: Sendable {
         var width = 64
         var height = 48
         var name = "Test"
-        var safeLeft = "0"
+        var digest = ""
         var dropQueries = 0
         var silentDiscovery = false
         /// How long the panel's port stays closed after a size change.
@@ -121,6 +121,8 @@ final class FakeServer: Sendable {
         connection.receiveMessage { [weak self] data, _, _, error in
             guard let self, let data, error == nil else { return connection.cancel() }
             let query = Properties.unpack(data)
+            // Ports are reused, so a datagram for another program may arrive here.
+            guard query.keys.contains("Digest") else { return self.answer(connection) }
             let (reply, restart) = self.state.withLock { s -> (Bool, Double?) in
                 s.queries.append(query)
                 if s.silentDiscovery { return (false, nil) }
@@ -130,8 +132,9 @@ final class FakeServer: Sendable {
                 }
                 guard self.kind != .store, let w = Int(query["ScreenWidth"]!), let h = Int(query["ScreenHeight"]!) else { return (true, nil) }
                 s.name = query["Name"]!
-                s.safeLeft = query["SafeLeft"]!
-                guard (w, h) != (s.width, s.height) else { return (true, nil) }
+                let sameDigest = self.kind == .legacy || s.digest == query["Digest"]!
+                s.digest = query["Digest"]!
+                guard (w, h) != (s.width, s.height) || !sameDigest else { return (true, nil) }
                 (s.width, s.height) = (w, h)
                 return (true, s.restartDelay)
             }
@@ -182,8 +185,7 @@ final class FakeServer: Sendable {
         @Sendable func send(_ data: Data) { c.send(content: data, completion: .idempotent) }
 
         let (width, height, name) = state.withLock { s in
-            let digest = String(format: "%012x:", xxHash32(Data("\(s.width) \(s.height) \(s.safeLeft)".utf8)))
-            return (s.width, s.height, kind == .store ? "HomeTouch" : kind == .digest ? digest + s.name : s.name)
+            (s.width, s.height, kind == .store ? "HomeTouch" : kind == .digest ? s.digest + ":" + s.name : s.name)
         }
         send(Data("RFB 003.008\n".utf8))
         _ = try await read(12)

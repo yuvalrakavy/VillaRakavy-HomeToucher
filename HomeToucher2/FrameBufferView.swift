@@ -30,6 +30,7 @@ class FrameBufferView: UIView {
 
     private func setUp() {
         pictureLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        backgroundColor = .black
         layer.insertSublayer(pictureLayer, at: 0)
     }
 
@@ -42,13 +43,19 @@ class FrameBufferView: UIView {
         case .phone: "iPhone"
         default: "Unknown"
         }
-        var panel = PanelDescription(name: device.name, width: Int(bounds.width * scale), height: Int(bounds.height * scale),
+        let area = area
+        var panel = PanelDescription(name: device.name, width: area.width, height: area.height,
                                      formFactor: formFactor, device: device.model)
         panel.safeTop = Int(safeAreaInsets.top * scale)
         panel.safeBottom = Int(safeAreaInsets.bottom * scale)
-        panel.safeLeft = Int(safeAreaInsets.left * scale)
-        panel.safeRight = Int(safeAreaInsets.right * scale)
+        panel.safeLeft = area.safeSide
+        panel.safeRight = area.safeSide
         return panel
+    }
+
+    private var area: PanelArea {
+        PanelArea(view: bounds.size, safeLeft: safeAreaInsets.left, safeRight: safeAreaInsets.right,
+                  scale: traitCollection.displayScale)
     }
 
     func show(_ image: CGImage) {
@@ -70,13 +77,14 @@ class FrameBufferView: UIView {
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
+        placePicture()
         onLayout?()
     }
 
     private func placePicture() {
         guard let picture else { return }
         geometry = PanelGeometry(picture: CGSize(width: picture.width, height: picture.height),
-                                 view: bounds.size, scale: traitCollection.displayScale)
+                                 area: area.frame, scale: traitCollection.displayScale)
         if let geometry { pictureLayer.frame = geometry.frame }
     }
 }

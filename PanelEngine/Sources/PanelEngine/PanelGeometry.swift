@@ -1,12 +1,37 @@
 import CoreGraphics
 
-/// Where the panel's picture sits inside a view: whole, centred, and as large as fits.
+/// The part of a view that the panel fills.
+///
+/// A folded iPhone Duo keeps a strip clear on one side only, and turning it over moves the strip to the
+/// other side. The servers know nothing of the strip: the panel is that much narrower, and only the
+/// place of its picture changes. So turning the phone over needs no other panel.
+public struct PanelArea: Equatable, Sendable {
+    /// In points.
+    public let frame: CGRect
+    /// In pixels, as the servers want them. The same on both sides.
+    public let width: Int
+    public let height: Int
+    public let safeSide: Int
+
+    /// `safeLeft` and `safeRight` are in points, `scale` is the screen's pixels per point.
+    public init(view: CGSize, safeLeft: CGFloat, safeRight: CGFloat, scale: CGFloat) {
+        let left = Int(safeLeft * scale), right = Int(safeRight * scale)
+        safeSide = min(left, right)
+        width = max(0, Int(view.width * scale) - abs(left - right))
+        height = Int(view.height * scale)
+        frame = CGRect(x: CGFloat(left - safeSide) / scale, y: 0,
+                       width: max(0, view.width - CGFloat(abs(left - right)) / scale), height: view.height)
+    }
+}
+
+/// Where the panel's picture sits inside its area: whole, centred, and as large as fits.
 public struct PanelGeometry: Equatable, Sendable {
     public let picture: CGSize
     public let frame: CGRect
 
-    /// `scale` is the screen's pixels per point. A picture of the view's own size is shown pixel for pixel.
-    public init?(picture: CGSize, view: CGSize, scale: CGFloat) {
+    /// `scale` is the screen's pixels per point. A picture of the area's own size is shown pixel for pixel.
+    public init?(picture: CGSize, area: CGRect, scale: CGFloat) {
+        let view = area.size
         guard picture.width > 0, picture.height > 0, view.width > 0, view.height > 0, scale > 0 else { return nil }
         self.picture = picture
         var ratio = min(view.width / picture.width, view.height / picture.height)
@@ -16,7 +41,8 @@ public struct PanelGeometry: Equatable, Sendable {
         }
         let size = CGSize(width: picture.width * ratio, height: picture.height * ratio)
         func aligned(_ v: CGFloat) -> CGFloat { (v * scale).rounded(.down) / scale }
-        frame = CGRect(x: aligned((view.width - size.width) / 2), y: aligned((view.height - size.height) / 2),
+        frame = CGRect(x: area.minX + aligned((view.width - size.width) / 2),
+                       y: area.minY + aligned((view.height - size.height) / 2),
                        width: size.width, height: size.height)
     }
 

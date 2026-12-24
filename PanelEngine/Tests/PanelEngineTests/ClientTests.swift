@@ -20,7 +20,7 @@ import Testing
         #expect(server.received == [.encodings([5, 0, 102]), .updateRequest(incremental: false, width: 64, height: 48),
                                     .updateRequest(incremental: true, width: 64, height: 48)])
         #expect(memory.house == SavedZone(manager: server.discoveryAddress, panel: server.panelAddress,
-                                          query: PanelDescription.test().query,
+                                          query: PanelDescription.test().query(for: "House"),
                                           served: PanelDescription.test().served(as: kind == .store ? "HomeTouch" : "Test")))
     }
 
@@ -122,7 +122,7 @@ import Testing
             switch change {
             case .name: s.name = "Kitchen"
             case .size: s.width = 100
-            case .digestOnly: s.safeLeft = "20"
+            case .digestOnly: s.digest = "0123456789ab"
             }
         }
         // Only the comparison may lead to the query, not a slow connection.
@@ -187,12 +187,15 @@ import Testing
     /// What this device remembers after it was connected to that server.
     private func saved(_ server: FakeServer) -> SavedZone {
         let panel = PanelDescription.test()
+        let query = panel.query(for: "House")
+        let digest = Properties.unpack(query)["Digest"]!
+        server.state.withLock { $0.digest = digest }
         let name = switch server.kind {
         case .legacy: "Test"
-        case .digest: String(format: "%012x:", xxHash32(Data("64 48 0".utf8))) + "Test"
+        case .digest: digest + ":Test"
         case .store: "HomeTouch"
         }
-        return SavedZone(manager: server.discoveryAddress, panel: server.panelAddress, query: panel.query,
+        return SavedZone(manager: server.discoveryAddress, panel: server.panelAddress, query: query,
                          served: panel.served(as: name))
     }
 

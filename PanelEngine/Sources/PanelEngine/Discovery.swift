@@ -71,7 +71,7 @@ enum Discovery {
     private static let sendTimes = [0, 0.4, 1, 2, 3]
 
     /// Asks a server where this panel is served. Nil when there is no usable answer in time.
-    static func ask(_ endpoint: NWEndpoint, for panel: PanelDescription, ipv4Only: Bool = false,
+    static func ask(_ endpoint: NWEndpoint, query: Data, ipv4Only: Bool = false,
                     timeout: Duration) async -> DiscoveryReply? {
         let parameters = NWParameters.udp
         if ipv4Only, let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
@@ -79,7 +79,6 @@ enum Discovery {
         }
         let connection = NWConnection(to: endpoint, using: parameters)
         let queue = DispatchQueue(label: "Discovery")
-        let query = panel.query
         defer { connection.cancel() }
 
         return try? await withTaskCancellationHandler {

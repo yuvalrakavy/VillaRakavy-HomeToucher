@@ -32,10 +32,28 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
     @Test func queryHasTheFieldsBothServersRead() {
         var panel = PanelDescription.test(1206, 2622, name: "Hall")
         panel.safeTop = 177
-        let fields = Properties.unpack(panel.query)
+        var fields = Properties.unpack(panel.query(for: "House"))
+        let digest = fields.removeValue(forKey: "Digest")
+        #expect(digest?.wholeMatch(of: /[0-9a-f]{12}/) != nil)
         #expect(fields == ["Name": "Hall", "ScreenWidth": "1206", "ScreenHeight": "2622", "FormFactor": "iPhone",
                            "Device": "iPhone", "Application": "HomeTouch", "SafeTop": "177", "SafeBottom": "0",
                            "SafeLeft": "0", "SafeRight": "0"])
+    }
+
+    @Test func theDigestStandsForTheHouseAndEveryField() {
+        func digest(_ zone: String = "House", _ change: (inout PanelDescription) -> Void = { _ in }) -> String {
+            var panel = PanelDescription.test()
+            change(&panel)
+            return Properties.unpack(panel.query(for: zone))["Digest"]!
+        }
+        let all = [
+            digest(), digest("Other house"), digest { $0.name = "Hall" }, digest { $0.width += 1 }, digest { $0.height += 1 },
+            digest { $0.safeTop = 1 }, digest { $0.safeBottom = 1 }, digest { $0.safeLeft = 1 }, digest { $0.safeRight = 1 },
+            digest { $0.formFactor = "iPad" }, digest { $0.device = "iPad" },
+        ]
+        #expect(Set(all).count == all.count)
+        // Fixed for good: another value would restart every panel once.
+        #expect(digest() == "4566ab395321")
     }
 
     @Test func brokenRepliesAreIgnored() {
@@ -106,7 +124,7 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
 
     @Test func tapsBesideAPictureAreIgnored() {
         // 1000x800 in the middle of an iPhone's 402x874 points at 3x: the case that crashed the old app.
-        let g = PanelGeometry(picture: CGSize(width: 1000, height: 800), view: CGSize(width: 402, height: 874), scale: 3)!
+        let g = PanelGeometry(picture: CGSize(width: 1000, height: 800), area: CGRect(x: 0, y: 0, width: 402, height: 874), scale: 3)!
         #expect(g.frame.width == 402)
         for point in [CGPoint(x: 200, y: 10), CGPoint(x: 200, y: 860), CGPoint(x: -1, y: 437), CGPoint(x: 403, y: 437)] {
             #expect(g.pixel(at: point) == nil)
@@ -116,10 +134,32 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
     }
 
     @Test func aPictureOfTheRightSizeIsPixelExact() {
-        let g = PanelGeometry(picture: CGSize(width: 1206, height: 2622), view: CGSize(width: 402, height: 874), scale: 3)!
+        let g = PanelGeometry(picture: CGSize(width: 1206, height: 2622), area: CGRect(x: 0, y: 0, width: 402, height: 874), scale: 3)!
         #expect(g.frame == CGRect(x: 0, y: 0, width: 402, height: 874))
         #expect(g.pixel(at: .zero)! == (0, 0))
         #expect(g.pixel(at: CGPoint(x: 401.9, y: 873.9))! == (1205, 2621))
+    }
+
+    /// A folded iPhone Duo: 2034 x 1398 pixels with a strip of 252 on one side.
+    @Test func turningAFoldedPhoneOverOnlyMovesThePicture() {
+        let view = CGSize(width: 678, height: 466)
+        let left = PanelArea(view: view, safeLeft: 84, safeRight: 0, scale: 3)
+        let right = PanelArea(view: view, safeLeft: 0, safeRight: 84, scale: 3)
+        for area in [left, right] {
+            #expect((area.width, area.height, area.safeSide) == (1782, 1398, 0))
+            let g = PanelGeometry(picture: CGSize(width: 1782, height: 1398), area: area.frame, scale: 3)!
+            #expect(g.frame == area.frame, "pixel for pixel")
+            #expect(g.pixel(at: area.frame.origin)! == (0, 0))
+        }
+        #expect(left.frame.minX == 84 && right.frame.minX == 0)
+        let g = PanelGeometry(picture: CGSize(width: 1782, height: 1398), area: left.frame, scale: 3)!
+        #expect(g.pixel(at: CGPoint(x: 83, y: 10)) == nil, "the strip is not part of the panel")
+    }
+
+    @Test func anOrdinaryPhoneFillsItsScreen() {
+        let area = PanelArea(view: CGSize(width: 874, height: 402), safeLeft: 62, safeRight: 62, scale: 3)
+        #expect((area.width, area.height, area.safeSide) == (2622, 1206, 186))
+        #expect(area.frame == CGRect(x: 0, y: 0, width: 874, height: 402))
     }
 
     // MARK: Cache

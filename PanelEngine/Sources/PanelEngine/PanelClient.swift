@@ -160,18 +160,19 @@ public actor PanelClient {
             return try await open(address, expecting: nil)
         case .zone(let name):
             let saved = memory.load(name)
+            let query = panel.query(for: name)
             // After another query the server could answer differently, so the saved port is only good for the same one.
             if trySavedPort, let saved, let address = saved.panel, let served = saved.served,
-               served.identifiesPanel, saved.query == panel.query {
-                return try await connect(savedPort: address, expecting: served, zone: name, saved, as: panel)
+               served.identifiesPanel, saved.query == query {
+                return try await connect(savedPort: address, expecting: served, zone: name, saved, query)
             }
             do {
-                return try await ask(name, saved, as: panel)
+                return try await ask(name, saved, query)
             } catch ClientError.zoneNotFound {
                 // Nobody answered, as when the server restarted with another discovery port. An old size is
                 // better than no panel, so only the name must still be this device's.
-                guard let saved, let address = saved.panel, let served = saved.served, let query = saved.query,
-                      Properties.unpack(query)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
+                guard let saved, let address = saved.panel, let served = saved.served, let old = saved.query,
+                      Properties.unpack(old)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
                 return try await open(address, expecting: served)
             }
         }
@@ -179,7 +180,7 @@ public actor PanelClient {
 
     /// Tries the port used last time, and asks the server where the panel is as soon as that fails or takes long.
     private func connect(savedPort address: HostPort, expecting served: ServedPanel, zone name: String,
-                         _ saved: SavedZone, as panel: PanelDescription) async throws -> PanelSession {
+                         _ saved: SavedZone, _ query: Data) async throws -> PanelSession {
         let (cache, timing) = (cache, timing)
         return try await withThrowingTaskGroup(of: Result<PanelSession, any Error>?.self) { group in
             group.addTask {
@@ -204,7 +205,7 @@ public actor PanelClient {
                     guard !asked else { continue }
                     asked = true
                     group.addTask {
-                        do { return .success(try await self.ask(name, saved, as: panel)) } catch { return .failure(error) }
+                        do { return .success(try await self.ask(name, saved, query)) } catch { return .failure(error) }
                     }
                 }
             }
@@ -213,18 +214,18 @@ public actor PanelClient {
     }
 
     /// Asks the server for the panel's port, connects, and remembers both and what the server then said.
-    private func ask(_ name: String, _ saved: SavedZone?, as panel: PanelDescription) async throws -> PanelSession {
-        guard let reply = await locate(name, saved?.manager, panel) else { throw ClientError.zoneNotFound(name) }
+    private func ask(_ name: String, _ saved: SavedZone?, _ query: Data) async throws -> PanelSession {
+        guard let reply = await locate(name, saved?.manager, query) else { throw ClientError.zoneNotFound(name) }
         let session = try await open(reply.panel, expecting: nil)
         memory.save(SavedZone(manager: reply.manager ?? saved?.manager, panel: reply.panel,
-                              query: panel.query, served: session.served,
+                              query: query, served: session.served,
                               latitude: reply.zone?.latitude ?? saved?.latitude,
                               longitude: reply.zone?.longitude ?? saved?.longitude), for: name)
         return session
     }
 
     /// Asks the announced server and the remembered address. The first answer wins.
-    private func locate(_ name: String, _ remembered: HostPort?, _ panel: PanelDescription) async -> DiscoveryReply? {
+    private func locate(_ name: String, _ remembered: HostPort?, _ query: Data) async -> DiscoveryReply? {
         let (zones, limit) = (zones, timing.locate)
         let end = ContinuousClock.now + limit
         return await withTaskGroup(of: DiscoveryReply?.self) { group in
@@ -232,10 +233,10 @@ public actor PanelClient {
                 guard let zone = await zones.find(name) else { return nil }
                 // The legacy server answers on IPv4 only, so that goes first.
                 var reply = await first([
-                    { @Sendable in await Discovery.ask(zone.endpoint, for: panel, ipv4Only: true, timeout: limit) },
+                    { @Sendable in await Discovery.ask(zone.endpoint, query: query, ipv4Only: true, timeout: limit) },
                     { @Sendable in
                         try? await Task.sleep(for: .seconds(1))
-                        return await Discovery.ask(zone.endpoint, for: panel, timeout: limit)
+                        return await Discovery.ask(zone.endpoint, query: query, timeout: limit)
                     },
                 ])
                 reply?.zone = zone
@@ -245,7 +246,7 @@ public actor PanelClient {
                 group.addTask {
                     // A server found by name is certainly the right one, so it gets a short head start.
                     try? await Task.sleep(for: .milliseconds(300))
-                    return await Discovery.ask(.hostPort(host: .init(remembered.host), port: port), for: panel, timeout: limit)
+                    return await Discovery.ask(.hostPort(host: .init(remembered.host), port: port), query: query, timeout: limit)
                 }
             }
             group.addTask {

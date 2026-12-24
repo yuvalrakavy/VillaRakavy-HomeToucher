@@ -136,6 +136,15 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(abs(middle.x - 500) <= 2 && abs(middle.y - 400) <= 2)
     }
 
+    @Test func aPartOfThePictureIsPlacedWhereItIsTouched() {
+        let g = PanelGeometry(picture: CGSize(width: 1000, height: 800), area: CGRect(x: 0, y: 0, width: 402, height: 874), scale: 3)!
+        let button = g.place(CGRect(x: 250, y: 600, width: 500, height: 100))
+        let first = g.pixel(at: CGPoint(x: button.minX + 0.1, y: button.minY + 0.1))!
+        let last = g.pixel(at: CGPoint(x: button.maxX - 0.1, y: button.maxY - 0.1))!
+        #expect(first == (250, 600))
+        #expect(last == (749, 699))
+    }
+
     @Test func aPictureOfTheRightSizeIsPixelExact() {
         let g = PanelGeometry(picture: CGSize(width: 1206, height: 2622), area: CGRect(x: 0, y: 0, width: 402, height: 874), scale: 3)!
         #expect(g.frame == CGRect(x: 0, y: 0, width: 402, height: 874))

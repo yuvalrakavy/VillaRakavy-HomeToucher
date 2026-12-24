@@ -486,8 +486,119 @@ import Testing
         server.push(apiMessage(call) + solidFrame(width: 64, height: 48, color: 0xABCDEF))
         #expect(await eventually { run.images.count == 2 }, "the message after an empty value is still understood")
         #expect(run.calls == [["Method": "ServerVersion", "Note": "", "Version": "2"]])
-        #expect(await eventually { server.received.contains(.api(["Method": "ViewerVersion", "Version": "1", "App": "HomeToucher"])) })
+        #expect(await eventually { server.received.contains(.api(["Method": "ViewerVersion", "Version": "1", "App": "HomeToucher", "ScreenList": "1"])) })
         #expect(run.sizes.count == 1)
+    }
+
+    // MARK: Screen lists
+
+    private static let version = apiMessage([("Method", "ServerVersion"), ("Version", "1"), ("ScreenList", "1")])
+    private static let useList = apiMessage([("Method", "UseList")])
+    private static func prepare(_ json: String) -> Data { apiMessage([("Method", "PrepareList"), ("List", json)]) }
+    private static func list(_ id: String) -> String { #"{"screen": "\#(id)", "items": []}"# }
+
+    /// A connected client whose server knows lists, with its first picture shown.
+    private func withLists(_ test: (FakeServer, Run) async throws -> Void) async throws {
+        let server = try await FakeServer()
+        defer { server.stop() }
+        let run = Run(zones: FixedZones(batches: [[server.zone]]))
+        #expect(await eventually { !run.images.isEmpty })
+        server.push(Self.version)
+        #expect(await eventually { !run.calls.isEmpty })
+        try await test(server, run)
+    }
+
+    /// Sends a picture and waits for it, so that everything sent before it was handled.
+    private func settle(_ server: FakeServer, _ run: Run) async {
+        let count = run.images.count
+        server.push(solidFrame(width: 64, height: 48, color: 0x445566))
+        #expect(await eventually { run.images.count == count + 1 })
+    }
+
+    @Test func aListIsUsedWhenTheServerSaysSo() async throws {
+        try await withLists { server, run in
+            server.push(Self.prepare("""
+                {"screen": "a1", "title": "סלון", "language": "he", "later": 1, "items": [
+                  {"id": "a1.4", "kind": "text", "rect": [40, 20, 300, 60], "label": "סלון"},
+                  {"id": "a1.5", "kind": "hologram", "rect": [0, 0, 1, 1]},
+                  {"id": "a1.6", "kind": "button", "rect": [0, 0, 1]},
+                  {"id": "a1.9", "kind": "button", "rect": [40, 100, 400, 120], "on": true, "enabled": false,
+                   "actions": ["press", "hold", "juggle"], "later": {}},
+                  {"id": "a1.9", "kind": "image", "rect": [0, 0, 1, 1]},
+                  {"id": "a1.15", "kind": "slider", "rect": [500, 100, 80, 600], "value": "60%", "actions": ["raise", "lower"]}]}
+                """))
+            await settle(server, run)
+            #expect(run.screens.isEmpty, "a prepared list waits")
+            server.push(Self.useList)
+            #expect(await eventually { run.screens.count == 1 })
+            let screen = try #require(run.screens.first ?? nil)
+            #expect(screen.id == "a1" && screen.title == "סלון" && screen.language == "he")
+            #expect(screen.items == [
+                .init(id: "a1.4", kind: .text, frame: CGRect(x: 40, y: 20, width: 300, height: 60), label: "סלון"),
+                .init(id: "a1.9", kind: .button, frame: CGRect(x: 40, y: 100, width: 400, height: 120),
+                      isOn: true, isEnabled: false, actions: [.press, .hold]),
+                .init(id: "a1.15", kind: .slider, frame: CGRect(x: 500, y: 100, width: 80, height: 600),
+                      value: "60%", actions: [.raise, .lower]),
+            ])
+        }
+    }
+
+    @Test func onlyThePreparedListIsUsedAndOnlyOnce() async throws {
+        try await withLists { server, run in
+            server.push(Self.useList)
+            server.push(Self.prepare(Self.list("a")) + Self.prepare(Self.list("b")) + Self.useList + Self.useList)
+            await settle(server, run)
+            #expect(run.screens.map { $0?.id } == ["b"])
+            server.push(Self.prepare("{") + Self.useList + Self.useList)
+            await settle(server, run)
+            #expect(run.screens.map { $0?.id } == ["b", nil], "an unreadable list must not leave the old one beside a new picture")
+        }
+    }
+
+    @Test func aNewConnectionStartsWithoutAList() async throws {
+        try await withLists { server, run in
+            server.push(Self.prepare(Self.list("a")))
+            await settle(server, run)
+            server.dropConnections()
+            #expect(await eventually { run.sizes.count == 2 })
+            #expect(run.client.act(.press, on: "a.1") == nil, "this connection's server has not said that it knows lists")
+            #expect(await eventually { run.images.count == 3 })
+            server.push(Self.version + Self.useList)
+            await settle(server, run)
+            #expect(run.screens.isEmpty)
+        }
+    }
+
+    @Test func aServerThatDoesNotKnowListsGetsNoActions() async throws {
+        let server = try await FakeServer()
+        defer { server.stop() }
+        let run = Run(zones: FixedZones(batches: [[server.zone]]))
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(run.client.act(.press, on: "a.1") == nil)
+        server.push(apiMessage([("Method", "ServerVersion"), ("Version", "1"), ("App", "HomeTouch")]))
+        // A script of the legacy system may send any call.
+        server.push(Self.prepare(Self.list("a")) + Self.useList)
+        await settle(server, run)
+        #expect(run.client.act(.press, on: "a.1") == nil)
+        #expect(run.screens.isEmpty)
+        #expect(!server.received.contains { if case .api(let call) = $0 { call["Method"] == "DoAction" } else { false } })
+    }
+
+    @Test func actionsAreSentAndAnswered() async throws {
+        try await withLists { server, run in
+            #expect(run.client.act(.press, on: "a1.9") == 1)
+            #expect(run.client.act(.lower, on: "a1.15") == 2)
+            #expect(await eventually {
+                server.received.contains(.api(["Method": "DoAction", "Request": "1", "Item": "a1.9", "Action": "press"]))
+                    && server.received.contains(.api(["Method": "DoAction", "Request": "2", "Item": "a1.15", "Action": "lower"]))
+            })
+            server.push(apiMessage([("Method", "ActionResult"), ("Request", "1"), ("Result", "Done")]))
+            server.push(apiMessage([("Method", "ActionResult"), ("Request", "2"), ("Result", "Refused"), ("Reason", "gone")]))
+            server.push(apiMessage([("Method", "ActionResult"), ("Result", "Done")]))
+            await settle(server, run)
+            #expect(run.answers.map(\.request) == [1, 2])
+            #expect(run.answers.map(\.refusal) == [nil, "gone"])
+        }
     }
 
     @Test func offeredFramesAreFetchedOnceAndThenCached() async throws {

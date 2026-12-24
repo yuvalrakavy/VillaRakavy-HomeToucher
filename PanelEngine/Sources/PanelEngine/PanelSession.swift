@@ -14,6 +14,9 @@ public enum SessionError: Error, Equatable {
 enum SessionEvent: Sendable {
     case image(CGImage, changed: CGRect)
     case api([String: String])
+    /// What is on the screen from now on. Nil when the server's list cannot be read.
+    case screen(PanelScreen?)
+    case actionResult(request: Int, refusal: String?)
     case play(request: UInt32, mp3: Data)
     case stopSound
 }
@@ -41,6 +44,9 @@ actor PanelSession {
         var isOver = false
     }
 
+    /// A list that came and is not in use yet.
+    private enum Prepared { case nothing, screen(PanelScreen), unreadable }
+
     private let connection: PanelConnection
     private let cache: FrameCache?
     private let picture: Framebuffer
@@ -50,6 +56,9 @@ actor PanelSession {
     /// How long the server may take to go on, while this device waits for the rest of something.
     private var stall = Duration.seconds(30)
     private var hadUpdate = false
+    private var prepared = Prepared.nothing
+    /// The number of the latest action. Nil until the server says that it knows screen lists.
+    private let lastRequest = Mutex<Int?>(nil)
 
     nonisolated let served: ServedPanel
     nonisolated var width: Int { served.width }
@@ -178,6 +187,17 @@ actor PanelSession {
         }
     }
 
+    /// Asks the server to do something with an item of the current list. Returns the number that its answer will have.
+    nonisolated func act(_ action: PanelAction, on item: String) -> Int? {
+        let request = lastRequest.withLock { last -> Int? in
+            last = last.map { $0 + 1 }
+            return last
+        }
+        guard let request else { return nil }
+        sendApi([("Method", "DoAction"), ("Request", "\(request)"), ("Item", item), ("Action", action.rawValue)])
+        return request
+    }
+
     /// Answers a play message. The server ignores a report about any sound but its latest.
     nonisolated func report(_ report: SoundReport, for request: UInt32) {
         var message = Data([Message.sound])
@@ -270,10 +290,7 @@ actor PanelSession {
             var room = Self.maxCallBytes
             // Only an empty name ends the list. A value may be empty.
             while let name = try await text(&room), !name.isEmpty { call[name] = try await text(&room) ?? "" }
-            if call["Method"] == "ServerVersion" {
-                sendApi([("Method", "ViewerVersion"), ("Version", "1"), ("App", "HomeToucher")])
-            }
-            await onEvent(.api(call))
+            await handle(call, onEvent)
 
         case Message.sound:
             try await need(8)
@@ -288,6 +305,31 @@ actor PanelSession {
         case let other:
             // Its length is unknown, so nothing after it can be read.
             throw SessionError.unknownMessage(other)
+        }
+    }
+
+    private func handle(_ call: [String: String], _ onEvent: @Sendable (SessionEvent) async -> Void) async {
+        let knowsLists = lastRequest.withLock { $0 != nil }
+        switch call["Method"] {
+        case "ServerVersion":
+            if call["ScreenList"] == "1", !knowsLists { lastRequest.withLock { $0 = 0 } }
+            sendApi([("Method", "ViewerVersion"), ("Version", "1"), ("App", "HomeToucher"), ("ScreenList", "1")])
+            await onEvent(.api(call))
+        case "PrepareList" where knowsLists:
+            prepared = PanelScreen(json: call["List"] ?? "").map { .screen($0) } ?? .unreadable
+        case "UseList" where knowsLists:
+            defer { prepared = .nothing }
+            switch prepared {
+            case .nothing: break
+            case .screen(let screen): await onEvent(.screen(screen))
+            // The list in use belongs to the picture before this one.
+            case .unreadable: await onEvent(.screen(nil))
+            }
+        case "ActionResult" where knowsLists:
+            guard let request = call["Request"].flatMap({ Int($0) }) else { return }
+            await onEvent(.actionResult(request: request, refusal: call["Result"] == "Done" ? nil : call["Reason"] ?? ""))
+        default:
+            await onEvent(.api(call))
         }
     }
 
@@ -316,7 +358,7 @@ actor PanelSession {
         return String(data: buffer.data(length), encoding: .utf16BigEndian)
     }
 
-    private func sendApi(_ parameters: [(String, String)]) {
+    private nonisolated func sendApi(_ parameters: [(String, String)]) {
         var message = Data([Message.api, 0])
         for (name, value) in parameters {
             for text in [name, value] {

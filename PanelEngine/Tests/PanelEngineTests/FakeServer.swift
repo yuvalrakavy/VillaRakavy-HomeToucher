@@ -378,6 +378,13 @@ final class Run: Sendable {
     var calls: [[String: String]] {
         log.events.compactMap { if case .api(let call) = $0 { call } else { nil } }
     }
+    var screens: [PanelScreen?] {
+        log.events.compactMap { if case .screen(let screen) = $0 { .some(screen) } else { nil } }
+    }
+    /// The answers to actions: nil for done.
+    var answers: [(request: Int, refusal: String?)] {
+        log.events.compactMap { if case .actionResult(let n, let refusal) = $0 { (n, refusal) } else { nil } }
+    }
     var problems: [String] {
         log.events.compactMap { if case .connecting(let p?) = $0 { p } else { nil } }
     }

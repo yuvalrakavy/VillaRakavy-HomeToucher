@@ -9,6 +9,10 @@ public enum PanelEvent: Sendable {
     case connected(size: CGSize)
     case image(CGImage, changed: CGRect)
     case api([String: String])
+    /// What is on the screen from now on, or nil when that is not known. A new connection starts without it.
+    case screen(PanelScreen?)
+    /// The answer to an action. `refusal` is nil when it was done.
+    case actionResult(request: Int, refusal: String?)
 }
 
 /// What is remembered about a zone, so that it can be reached where Bonjour cannot, as over Tailscale.
@@ -122,6 +126,9 @@ public actor PanelClient {
                             switch event {
                             case .image(let image, let changed): await onEvent(.image(image, changed: changed))
                             case .api(let call): await onEvent(.api(call))
+                            case .screen(let screen): await onEvent(.screen(screen))
+                            case .actionResult(let request, let refusal):
+                                await onEvent(.actionResult(request: request, refusal: refusal))
                             case .play(let request, let mp3): sound?.play(mp3) { session.report($0, for: request) }
                             case .stopSound: sound?.stop()
                             }
@@ -168,6 +175,13 @@ public actor PanelClient {
     /// Reports a finger. Call it from one thread, so that press and release stay in order.
     public nonisolated func pointer(down: Bool, x: Int, y: Int) {
         active.withLock { $0?.session }?.pointer(down: down, x: x, y: y)
+    }
+
+    /// Does something with an item of the screen's list. Returns the number that the answer will have,
+    /// or nil when there is no server that knows lists.
+    @discardableResult
+    public nonisolated func act(_ action: PanelAction, on item: String) -> Int? {
+        active.withLock { $0?.session }?.act(action, on: item)
     }
 
     // MARK: Connecting

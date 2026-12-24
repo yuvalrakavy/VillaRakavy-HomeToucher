@@ -83,6 +83,10 @@ final class PanelModel {
         self.view = view
         view.onLayout = { [weak self] in self?.layoutChanged() }
         view.onTouch = { [weak self] down, x, y in self?.touch(down: down, x: x, y: y) }
+        view.onAction = { [weak self] action, item in
+            guard let self, isConnected else { return }
+            client?.act(action, on: item)
+        }
         view.onHold = { [weak self] in self?.openBar() }
     }
 
@@ -154,6 +158,7 @@ final class PanelModel {
         patience?.cancel()
         patience = nil
         showsNoConnection = false
+        view?.describe(nil)
     }
 
     private func handle(_ event: PanelEvent, from sender: PanelClient) {
@@ -171,6 +176,12 @@ final class PanelModel {
             patience?.cancel()
             patience = nil
             showsNoConnection = false
+        case .screen(let screen):
+            view?.describe(screen)
+        case .actionResult(let request, let refusal):
+            guard let refusal else { return }
+            NSLog("The server refused action \(request): \(refusal)")
+            UIAccessibility.post(notification: .announcement, argument: String(localized: "Not available now"))
         case .api(let call):
             NSLog("API call from the server: \(call["Method"] ?? "no method")")
         }
@@ -179,6 +190,7 @@ final class PanelModel {
     /// An ordinary connection takes less than two seconds and shows no message.
     private func waitForPicture() {
         isConnected = false
+        view?.describe(nil)
         guard patience == nil else { return }
         patience = Task { [weak self] in
             try await Task.sleep(for: .seconds(2))

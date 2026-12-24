@@ -15,6 +15,8 @@ final class FrameBufferView: UIView {
     var onLayout: (() -> Void)?
     /// A finger went down on a panel pixel, or up again.
     var onTouch: ((_ down: Bool, _ x: Int, _ y: Int) -> Void)?
+    /// Assistive technology used an item of the screen's list.
+    var onAction: ((PanelAction, _ item: String) -> Void)?
     /// Two fingers were held on the view.
     var onHold: (() -> Void)?
 
@@ -24,6 +26,8 @@ final class FrameBufferView: UIView {
     private let pictureLayer = CALayer()
     private var picture: CGImage?
     private var geometry: PanelGeometry?
+    private var screen: PanelScreen?
+    private var elements: [ItemElement] = []
     private var lastPressed: (x: Int, y: Int)?
 
     override init(frame: CGRect) {
@@ -39,10 +43,7 @@ final class FrameBufferView: UIView {
         hold.minimumPressDuration = 1
         addGestureRecognizer(hold)
 
-        isAccessibilityElement = true
-        accessibilityLabel = String(localized: "Panel")
-        // VoiceOver cannot read the picture, so it hands touches to the panel.
-        accessibilityTraits = .allowsDirectInteraction
+        describePicture()
     }
 
     required init?(coder: NSCoder) { fatalError("created in code only") }
@@ -129,6 +130,119 @@ final class FrameBufferView: UIView {
         geometry = PanelGeometry(picture: CGSize(width: picture.width, height: picture.height),
                                  area: area.frame, scale: traitCollection.displayScale)
         if let geometry { pictureLayer.frame = geometry.frame }
+        placeElements()
+    }
+
+    // MARK: Accessibility
+
+    /// Offers what is on the screen to assistive technology. Without a list the picture is one element.
+    func describe(_ new: PanelScreen?) {
+        guard new != screen else { return }
+        let old = screen
+        screen = new
+        guard let new else {
+            elements = []
+            describePicture()
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            return
+        }
+        // VoiceOver keeps its place on an element that stays.
+        let known = Dictionary(elements.map { ($0.item.id, $0) }) { first, _ in first }
+        elements = new.items.map { item in
+            let element = known[item.id] ?? ItemElement(item, in: self)
+            element.show(item, language: new.language)
+            return element
+        }
+        isAccessibilityElement = false
+        accessibilityTraits = .none
+        accessibilityLabel = new.title
+        accessibilityContainerType = .semanticGroup
+        // The gesture that opens the bar does not reach the view while VoiceOver is on.
+        let menu = MenuElement(accessibilityContainer: self)
+        menu.accessibilityLabel = String(localized: "Homes and settings")
+        menu.accessibilityTraits = .button
+        accessibilityElements = elements + [menu]
+        placeElements()
+        if old?.id != new.id {
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        } else if old?.items.map(\.id) != new.items.map(\.id) || old?.items.map(\.frame) != new.items.map(\.frame) {
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+    }
+
+    private func describePicture() {
+        accessibilityElements = nil
+        accessibilityContainerType = .none
+        isAccessibilityElement = true
+        accessibilityLabel = String(localized: "Panel")
+        // VoiceOver cannot read the picture, so it hands touches to the panel.
+        accessibilityTraits = .allowsDirectInteraction
+    }
+
+    private func placeElements() {
+        guard let geometry else { return }
+        for element in elements { element.accessibilityFrameInContainerSpace = geometry.place(element.item.frame) }
+        // Along the edge, where it covers no button.
+        (accessibilityElements?.last as? MenuElement)?.accessibilityFrameInContainerSpace =
+            CGRect(x: 0, y: 0, width: bounds.width, height: 8)
+    }
+
+    /// Opens the bar.
+    private final class MenuElement: UIAccessibilityElement {
+        override func accessibilityActivate() -> Bool {
+            (accessibilityContainer as? FrameBufferView)?.onHold?()
+            return true
+        }
+    }
+
+    private final class ItemElement: UIAccessibilityElement {
+        private(set) var item: PanelScreen.Item
+
+        init(_ item: PanelScreen.Item, in view: FrameBufferView) {
+            self.item = item
+            super.init(accessibilityContainer: view)
+        }
+
+        func show(_ item: PanelScreen.Item, language: String?) {
+            self.item = item
+            accessibilityLabel = item.label
+            let state = item.isOn.map { $0 ? String(localized: "On") : String(localized: "Off") }
+            let value = [state, item.value].compactMap(\.self).joined(separator: ", ")
+            accessibilityValue = value.isEmpty ? nil : value
+            accessibilityLanguage = language
+            accessibilityIdentifier = item.name ?? item.id
+            var traits: UIAccessibilityTraits = switch item.kind {
+            case .text: .staticText
+            case .image: .image
+            case .button: .button
+            case .slider: .adjustable
+            }
+            if !item.isEnabled { traits.insert(.notEnabled) }
+            accessibilityTraits = traits
+            accessibilityCustomActions = !can(.hold) ? nil : [
+                UIAccessibilityCustomAction(name: String(localized: "Long press")) { [weak self] _ in
+                    self?.act(.hold) ?? false
+                },
+            ]
+        }
+
+        private func can(_ action: PanelAction) -> Bool { item.isEnabled && item.actions.contains(action) }
+
+        @discardableResult
+        private func act(_ action: PanelAction) -> Bool {
+            guard can(action) else { return false }
+            (accessibilityContainer as? FrameBufferView)?.onAction?(action, item.id)
+            return true
+        }
+
+        /// Always handled. Otherwise iOS would tap the picture there, whatever is on it by then.
+        override func accessibilityActivate() -> Bool {
+            act(.press)
+            return true
+        }
+
+        override func accessibilityIncrement() { act(.raise) }
+        override func accessibilityDecrement() { act(.lower) }
     }
 
     // MARK: Touch

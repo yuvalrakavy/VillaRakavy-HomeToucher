@@ -47,7 +47,9 @@ class HomeTouchZoneSelectionViewController: UIViewController, UITableViewDataSou
         if indexPath.section == 0 {
             guard indexPath.row < list.count else { return UITableViewCell() }
             let cell = tableView.dequeueReusableCell(withIdentifier: "ZoneEntry") as? ZoneEntry
-            cell?.selectedCheckmark.text = list[indexPath.row] == controller?.model.homeTouchManagerServiceName ? "✓" : ""
+            let model = controller?.model
+            let isCurrent = model?.useSpecificServer == false && list[indexPath.row] == model?.homeTouchManagerServiceName
+            cell?.selectedCheckmark.text = isCurrent ? "✓" : ""
             cell?.name.text = list[indexPath.row]
             return cell ?? UITableViewCell()
         }
@@ -101,6 +103,7 @@ class HomeTouchZoneSelectionViewController: UIViewController, UITableViewDataSou
             controller?.model.remove(zone: list[indexPath.row])
             list.remove(at: indexPath.row)
             homeTouchManagerServiceTable?.deleteRows(at: [indexPath], with: UITableView.RowAnimation.automatic)
+            backButton.isEnabled = controller?.model.target != nil
         }
     }
     

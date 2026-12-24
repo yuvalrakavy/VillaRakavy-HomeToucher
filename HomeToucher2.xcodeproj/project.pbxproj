@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A0BA20261224000000000011 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A0BA20261224000000000012 /* PrivacyInfo.xcprivacy */; };
 		7E37E912309552EE00EF64B9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E37E911309552EE00EF64B9 /* SceneDelegate.swift */; };
 		7E3FCE531DC9E7A000E14995 /* FrameBufferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */; };
 		7E7AFF261DF099CD007BF5BE /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7E7AFF1C1DF099CD007BF5BE /* Localizable.strings */; };
@@ -28,6 +29,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A0BA20261224000000000012 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		7E37E911309552EE00EF64B9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; lineEnding = 0; path = FrameBufferView.swift; sourceTree = "<group>"; xcLanguageSpecificationIdentifier = xcode.lang.swift; };
 		7E7AFF1D1DF099CD007BF5BE /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Localizable.strings; sourceTree = "<group>"; };
@@ -114,6 +116,7 @@
 				7EE6B0831DC77702001BB837 /* Assets.xcassets */,
 				7EE6B0851DC77702001BB837 /* LaunchScreen.storyboard */,
 				7EE6B0881DC77702001BB837 /* Info.plist */,
+				A0BA20261224000000000012 /* PrivacyInfo.xcprivacy */,
 				7E3FCE521DC9E7A000E14995 /* FrameBufferView.swift */,
 				7E51A1112F00000000AA0001 /* AppSettings.swift */,
 				7E51A1132F00000000AA0001 /* PanelModel.swift */,
@@ -204,6 +207,7 @@
 				7E7AFF271DF099CD007BF5BE /* Localizable.strings in Resources */,
 				7EE6B0871DC77702001BB837 /* LaunchScreen.storyboard in Resources */,
 				7EE6B0841DC77702001BB837 /* Assets.xcassets in Resources */,
+				A0BA20261224000000000011 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

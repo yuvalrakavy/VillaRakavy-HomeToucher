@@ -29,17 +29,27 @@ actor PanelSession {
     }
 
     /// Far above any real screen, and low enough that a broken length cannot fill the memory.
-    private static let maxFrameBytes = 256 * 1024 * 1024
+    private static let maxFrameBytes = Framebuffer.maxPixels * 4 + 1024 * 1024
     /// The protocol's limit.
     private static let maxSoundBytes = 4 * 1024 * 1024
+    private static let maxCallBytes = 1024 * 1024
+
+    private struct Finger {
+        /// Whether the server believes a finger is down.
+        var isDown = false
+        /// The session has ended, and its last release is sent.
+        var isOver = false
+    }
 
     private let connection: PanelConnection
     private let cache: FrameCache?
     private let picture: Framebuffer
     private let layout: PixelLayout
     private var buffer: ByteBuffer
-    /// Whether the server believes a finger is down.
-    private let pressed = Mutex(false)
+    private let finger = Mutex(Finger())
+    /// How long the server may take to go on, while this device waits for the rest of something.
+    private var stall = Duration.seconds(30)
+    private var hadUpdate = false
 
     nonisolated let served: ServedPanel
     nonisolated var width: Int { served.width }
@@ -120,8 +130,10 @@ actor PanelSession {
     }
 
     /// Serves the connection until it ends, which is always reported as an error.
-    /// The server sends sounds only with `playsSound`.
-    func run(playsSound: Bool, _ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
+    /// The server sends sounds only with `playsSound`. It is given up when it is silent for as long as `stall` in
+    /// the middle of a message or before the first update. After that it may be silent between messages.
+    func run(playsSound: Bool, stall: Duration, _ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
+        self.stall = stall
         let keepalive = Task { [connection] in
             while true {
                 try await Task.sleep(for: .seconds(300))
@@ -130,7 +142,7 @@ actor PanelSession {
         }
         defer {
             keepalive.cancel()
-            connection.close()
+            close()
         }
         try await withTaskCancellationHandler {
             sendEncodings(playsSound: playsSound)
@@ -141,13 +153,15 @@ actor PanelSession {
         }
     }
 
-    /// Ends the session. A finger that is down is lifted first, so no control stays pressed.
+    /// Ends the session. A finger that is down is lifted first, so no control stays pressed. Several reasons may
+    /// end a session at the same moment: only the first call counts, so that the others do not cut the release off.
     nonisolated func close() {
-        let down = pressed.withLock { down in
-            defer { down = false }
-            return down
+        let before = finger.withLock { finger in
+            defer { finger = Finger(isOver: true) }
+            return finger
         }
-        if down {
+        guard !before.isOver else { return }
+        if before.isDown {
             connection.close(after: Self.pointer(down: false, x: 0, y: 0))
         } else {
             connection.close()
@@ -156,9 +170,9 @@ actor PanelSession {
 
     /// Reports a finger going down on, moving over, or leaving a pixel. Calls are sent in order.
     nonisolated func pointer(down: Bool, x: Int, y: Int) {
-        pressed.withLock { wasDown in
-            guard down || wasDown else { return }       // a release for a press this session never sent
-            wasDown = down
+        finger.withLock { finger in
+            guard !finger.isOver, down || finger.isDown else { return }     // no release without a press
+            finger.isDown = down
             // A finger may slide off the picture before it is lifted.
             connection.send(Self.pointer(down: down, x: min(max(x, 0), width - 1), y: min(max(y, 0), height - 1)))
         }
@@ -197,15 +211,34 @@ actor PanelSession {
     }
 
     private func need(_ n: Int) async throws {
-        while buffer.count < n { buffer.append(try await connection.receive()) }
+        while buffer.count < n { try await receiveMore(within: stall) }
+    }
+
+    /// Without a limit it waits for as long as the connection lives.
+    private func receiveMore(within limit: Duration?) async throws {
+        guard let limit else {
+            buffer.append(try await connection.receive())
+            return
+        }
+        let start = ContinuousClock.now
+        let end = Task {
+            try await Task.sleep(for: limit)
+            close()
+        }
+        defer { end.cancel() }
+        do {
+            buffer.append(try await connection.receive())
+        } catch {
+            throw ContinuousClock.now - start >= limit ? ConnectionError.timedOut : error
+        }
     }
 
     private func handleMessage(_ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
-        try await need(1)
+        if buffer.count == 0 { try await receiveMore(within: hadUpdate ? nil : stall) }
         switch buffer.u8() {
         case Message.frameUpdate:
             var decoder = FrameDecoder(layout: layout)
-            while try !decoder.decode(&buffer, into: picture) { buffer.append(try await connection.receive()) }
+            while try !decoder.decode(&buffer, into: picture) { try await receiveMore(within: stall) }
             await show(decoder.changed, onEvent)
             requestUpdate(incremental: true)
 
@@ -234,8 +267,9 @@ actor PanelSession {
             try await need(1)
             buffer.skip(1)
             var call: [String: String] = [:]
+            var room = Self.maxCallBytes
             // Only an empty name ends the list. A value may be empty.
-            while let name = try await text(), !name.isEmpty { call[name] = try await text() ?? "" }
+            while let name = try await text(&room), !name.isEmpty { call[name] = try await text(&room) ?? "" }
             if call["Method"] == "ServerVersion" {
                 sendApi([("Method", "ViewerVersion"), ("Version", "1"), ("App", "HomeToucher")])
             }
@@ -258,6 +292,7 @@ actor PanelSession {
     }
 
     private func show(_ changed: CGRect, _ onEvent: @Sendable (SessionEvent) async -> Void) async {
+        hadUpdate = true
         guard !changed.isNull, let image = picture.makeImage() else { return }
         await onEvent(.image(image, changed: changed))
     }
@@ -271,9 +306,12 @@ actor PanelSession {
         return decoder.changed
     }
 
-    private func text() async throws -> String? {
+    /// `room` is what the rest of the message may still take.
+    private func text(_ room: inout Int) async throws -> String? {
         try await need(2)
         let length = Int(buffer.u16()) * 2
+        room -= 2 + length
+        guard room >= 0 else { throw SessionError.messageTooLong }
         try await need(length)
         return String(data: buffer.data(length), encoding: .utf16BigEndian)
     }

@@ -103,12 +103,21 @@ import Testing
     }
 
     /// The device has another size than last time, so it asks, and nobody answers.
-    @Test(arguments: [FakeServer.Kind.legacy, .store]) func fallsBackToTheRememberedPort(_ kind: FakeServer.Kind) async throws {
+    @Test(arguments: [FakeServer.Kind.legacy, .digest]) func fallsBackToTheRememberedPort(_ kind: FakeServer.Kind) async throws {
         let server = try await FakeServer(kind) { $0.silentDiscovery = true }
         defer { server.stop() }
         let run = Run(zones: NoZones(), memory: TestMemory(saved(server)), panel: .test(100, 80))
         #expect(await eventually { !run.images.isEmpty })
         #expect(server.state.withLock { !$0.queries.isEmpty })
+    }
+
+    /// Such a port may belong to any panel by now, also in another house with the same addresses.
+    @Test func aRememberedPortThatNamesNoPanelIsNotUsedUnasked() async throws {
+        let server = try await FakeServer(.store) { $0.silentDiscovery = true }
+        defer { server.stop() }
+        let run = Run(zones: NoZones(), memory: TestMemory(saved(server)))
+        #expect(await eventually { !run.problems.isEmpty })
+        #expect(server.state.withLock { $0.connectionCount } == 0)
     }
 
     @Test func refusesAnotherPanelOnTheRememberedPort() async throws {
@@ -121,7 +130,7 @@ import Testing
     }
 
     @Test func aRememberedPortOfAnotherPanelNameIsNotUsed() async throws {
-        let server = try await FakeServer(.store) { $0.silentDiscovery = true }
+        let server = try await FakeServer(.digest) { $0.silentDiscovery = true }
         defer { server.stop() }
         let run = Run(zones: NoZones(), memory: TestMemory(saved(server)), panel: .test(name: "New name"))
         #expect(await eventually { !run.problems.isEmpty })
@@ -255,18 +264,31 @@ import Testing
     @Test func aNewSizeReconnectsAtThatSize() async throws {
         let server = try await FakeServer { $0.restartDelay = 0.2 }
         defer { server.stop() }
-        let run = Run(zones: FixedZones(batches: [[server.zone]]))
+        var timing = PanelClient.Timing.test
+        timing.settle = .milliseconds(300)
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), timing: timing)
         #expect(await eventually { !run.images.isEmpty })
-        // Folding reports several sizes on the way. Only the last one counts.
+        // Folding reports several sizes on the way, for longer than the wait after the last one.
         for width in [70, 80, 90] {
             await run.client.update(.test(width, 60))
-            try await Task.sleep(for: .milliseconds(30))
+            try await Task.sleep(for: .milliseconds(200))
         }
         #expect(await eventually { run.images.last?.width == 90 })
         #expect(run.sizes == [CGSize(width: 64, height: 48), CGSize(width: 90, height: 60)])
         let asked = Set(server.state.withLock { $0.queries.compactMap { $0["ScreenWidth"] } })
         #expect(asked == ["64", "90"], "a legacy server restarts for every size it is asked for")
         #expect(run.problems.isEmpty)
+    }
+
+    @Test func aNewSizeDoesNotWaitLikeAFailure() async throws {
+        let server = try await FakeServer()
+        defer { server.stop() }
+        var timing = PanelClient.Timing.test
+        timing.retry = [.seconds(30)]
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), timing: timing)
+        #expect(await eventually { !run.images.isEmpty })
+        await run.client.update(.test(100, 80))
+        #expect(await eventually { run.images.last?.width == 100 })
     }
 
     @Test func aServerThatKeepsItsSizeIsUsedAsItIs() async throws {
@@ -325,7 +347,85 @@ import Testing
         #expect(server.pointers.last == .pointer(down: false, x: 0, y: 0))
     }
 
+    /// A new size ends the session, and at the same moment the app leaves the house.
+    @Test func endingTwiceStillReleases() async throws {
+        let server = try await FakeServer()
+        defer { server.stop() }
+        for i in 1...5 {
+            let session = try await PanelSession.open(server.panelAddress, expecting: nil, cache: nil, timeout: .seconds(2))
+            session.pointer(down: true, x: 5, y: 5)
+            session.close()
+            session.close()
+            session.pointer(down: true, x: 6, y: 6)         // too late
+            #expect(await eventually(1) { server.pointers.count == 2 * i })
+        }
+        #expect(server.pointers == (1...5).flatMap { _ in
+            [FakeServer.Received.pointer(down: true, x: 5, y: 5), .pointer(down: false, x: 0, y: 0)]
+        })
+    }
+
+    @Test func aBrokenMessageReleasesWhatIsPressed() async throws {
+        let server = try await FakeServer()
+        defer { server.stop() }
+        let run = Run(zones: FixedZones(batches: [[server.zone]]))
+        #expect(await eventually { !run.images.isEmpty })
+        run.client.pointer(down: true, x: 5, y: 5)
+        #expect(await eventually { server.pointers.count == 1 })
+        server.push(Data([77]))
+        #expect(await eventually { server.pointers.last == .pointer(down: false, x: 0, y: 0) })
+    }
+
     // MARK: Trouble
+
+    enum Stall: CaseIterable { case noPicture, halfAPicture, halfACall }
+
+    @Test(arguments: Stall.allCases) func aServerThatStopsHalfWayIsLeft(_ stall: Stall) async throws {
+        let server = try await FakeServer { if stall == .noPicture { $0.firstMessage = apiMessage([("Method", "Hello")]) } }
+        defer { server.stop() }
+        var timing = PanelClient.Timing.test
+        timing.stall = .milliseconds(300)
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), timing: timing)
+        if stall != .noPicture {
+            #expect(await eventually { !run.images.isEmpty })
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(run.sizes.count == 1, "between messages a server may be silent for as long as it likes")
+            server.push(stall == .halfACall ? apiMessage([("Method", "Hello")]).prefix(9)
+                                            : solidFrame(width: 64, height: 48, color: 7).prefix(20))
+        }
+        #expect(await eventually(3) { run.sizes.count >= 2 })
+        #expect(run.problems.first == "timedOut")
+    }
+
+    @Test func failuresAreRetriedMoreAndMoreSlowly() async throws {
+        let server = try await FakeServer { $0.firstMessage = Data([77]) }
+        defer { server.stop() }
+        var timing = PanelClient.Timing.test
+        timing.retry = [.milliseconds(100), .seconds(5)]
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), timing: timing)
+        #expect(await eventually { server.state.withLock { $0.connectionCount } >= 2 })
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(server.state.withLock { $0.connectionCount } == 2)
+        #expect(run.problems.count <= 2)
+    }
+
+    @Test func anAbsurdlyLongPanelNameIsRefused() async throws {
+        let server = try await FakeServer { $0.name = String(repeating: "x", count: 5000); $0.silentDiscovery = true }
+        defer { server.stop() }
+        let run = Run(zones: NoZones(), memory: TestMemory(saved(server)), panel: .test(100, 80))
+        #expect(await eventually { !run.problems.isEmpty })
+        #expect(run.problems.first == "messageTooLong")
+    }
+
+    @Test func anEndlessCallEndsTheConnection() async throws {
+        let server = try await FakeServer()
+        defer { server.stop() }
+        let run = Run(zones: FixedZones(batches: [[server.zone]]))
+        #expect(await eventually { !run.images.isEmpty })
+        let value = String(repeating: "x", count: 30_000)
+        server.push(apiMessage((0..<20).map { ("Field\($0)", value) }))
+        #expect(await eventually { run.problems.first == "messageTooLong" })
+        #expect(run.calls.isEmpty)
+    }
 
     @Test(arguments: [
         Data([77, 1, 2, 3]),                                        // an unknown message
@@ -405,7 +505,7 @@ import Testing
         #expect(await eventually { run.images.count == 2 })
 
         server.push(cachedFrameMessage(picture, included: false))
-        #expect(await eventually { run.images.count == 3 })
+        try #require(await eventually { run.images.count == 3 })
         #expect(server.received.filter { $0 == .sendFrameData }.count == 1)
         #expect(color(run.images[2], 10, 10) == 0x998877)
     }

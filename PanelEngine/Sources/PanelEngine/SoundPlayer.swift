@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 
 /// What the server is told about a sound it sent.
 public enum SoundReport: UInt8, Sendable {
@@ -26,11 +27,18 @@ public actor SoundPlayer: SoundOutput {
         let report: @Sendable (SoundReport) -> Void
     }
 
+    private enum Wish: Sendable {
+        case play(Data, @Sendable (SoundReport) -> Void)
+        case stop
+    }
+
     /// Starting audio can take a noticeable time, so it has a queue of its own. The queue also keeps the calls in order.
     /// All players share it: AVAudioPlayer crashes when two are created at the same moment.
     private static let queue = DispatchSerialQueue(label: "SoundPlayer")
     public nonisolated var unownedExecutor: UnownedSerialExecutor { Self.queue.asUnownedSerialExecutor() }
 
+    /// The latest call, until the queue gets to it. Sounds may come faster than they can start.
+    private let wish = Mutex<Wish?>(nil)
     private let volume: Float
     private var playing: Playing?
     private var count = 0
@@ -53,11 +61,32 @@ public actor SoundPlayer: SoundOutput {
     }
 
     public nonisolated func play(_ mp3: Data, report: @escaping @Sendable (SoundReport) -> Void) {
-        enqueue { $0.start(mp3, report) }
+        ask(.play(mp3, report))
     }
 
     public nonisolated func stop() {
-        enqueue { $0.finish(nil) }
+        ask(.stop)
+    }
+
+    private nonisolated func ask(_ new: Wish) {
+        let isFirst = wish.withLock { wish in
+            defer { wish = new }
+            return wish == nil
+        }
+        // Otherwise the queue has not come to the one before, and finds this one in its place.
+        if isFirst { enqueue { $0.fulfil() } }
+    }
+
+    private func fulfil() {
+        let latest = wish.withLock { wish in
+            defer { wish = nil }
+            return wish
+        }
+        switch latest {
+        case .play(let mp3, let report): start(mp3, report)
+        case .stop: finish(nil)
+        case nil: break
+        }
     }
 
     private nonisolated func enqueue(_ work: @escaping @Sendable (isolated SoundPlayer) -> Void) {

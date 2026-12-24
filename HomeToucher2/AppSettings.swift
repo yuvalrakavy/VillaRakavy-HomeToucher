@@ -51,6 +51,10 @@ final class AppSettings {
 
     private static func sizeKey(_ screen: String) -> String { "PanelSize " + screen }
 
+    /// iOS tells apps only "iPhone" or "iPad", and two devices with one name would share a panel. So a new
+    /// device needs a name before its first home. One that comes from an earlier version keeps what it had.
+    var needsPanelName: Bool { zone == nil && panelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     /// The name by which servers know this panel.
     var nameForServers: String {
         let name = panelName.trimmingCharacters(in: .whitespacesAndNewlines)

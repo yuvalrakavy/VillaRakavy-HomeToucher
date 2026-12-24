@@ -101,6 +101,17 @@ import Testing
         try? await Task.sleep(for: .milliseconds(700))      // longer than the tone
         #expect(reports.all == ["a started", "b started", "b ended", "c started"])
     }
+
+    /// A server that sends sounds faster than they can start must not leave a queue of them behind.
+    @Test(arguments: [false, true]) func onlyTheLatestSoundWaits(stops: Bool) async throws {
+        let reports = Reports(), player = SoundPlayer(volume: 0)
+        for i in 0..<100 { player.play(tone) { reports.add("\(i)", $0) } }
+        if stops { player.stop() }
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(reports.all.count(where: { $0.hasSuffix("started") }) < 20)
+        #expect(reports.all.contains("99 ended") == !stops)
+        #expect(reports.all.count(where: { $0.hasSuffix("ended") }) == (stops ? 0 : 1))
+    }
 }
 
 private final class Reports: Sendable {

@@ -107,6 +107,8 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         }
         #expect(Framebuffer(width: 65535, height: 65535) == nil)
         #expect(Framebuffer(width: 0, height: 10) == nil)
+        #expect(Framebuffer(width: 5120, height: 2880) != nil, "a large external screen")
+        #expect(Framebuffer(width: 8192, height: 4096) == nil)
     }
 
     /// Any bytes at all must end in a picture, an error or a wait for more, never in a crash.
@@ -216,6 +218,15 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(saved == SavedZone(latitude: 1, longitude: 2, isTest: false), "a test server may become a real one")
     }
 
+    /// One such value would keep every home from being saved, because JSON has no way to write it.
+    @Test(arguments: ["nan", "inf", "-infinity", "500", "north", ""]) func aPlaceThatIsNoneIsIgnored(_ value: String) {
+        let endpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: 1)
+        #expect(Zone(name: "House", endpoint: endpoint, record: ["latitude": value, "longitude": "35"]).latitude == nil)
+        #expect(Zone(name: "House", endpoint: endpoint, record: ["latitude": "31", "longitude": value]).longitude == nil)
+        let real = Zone(name: "House", endpoint: endpoint, record: ["latitude": "-31.5", "longitude": "179.9"])
+        #expect(real.latitude == -31.5 && real.longitude == 179.9)
+    }
+
     @Test func adviceNamesTheLikeliestReason() {
         func advice(network: Bool = true, wifi: Bool = true,
                     allowed: Bool = true, found: [String] = ["Other"]) -> ConnectionAdvice {
@@ -274,5 +285,27 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(cache.size == 200)
         #expect(cache.get(keys[1]) == nil)
         #expect(cache.get(keys[0]) != nil && cache.get(keys[2]) != nil)
+    }
+
+    @Test func cacheTakesNoFrameThatIsNotWhatItSays() {
+        let cache = FrameCache(folder: temporaryFolder())
+        cache.add(FrameKey(length: 3, hash: 1), Data([1, 2, 3]))
+        #expect(cache.size == 0)
+    }
+
+    @Test func cacheKnowsAfterALaunchWhatWasUsedLast() async throws {
+        let folder = temporaryFolder()
+        let frames = (0..<3).map { Data(repeating: UInt8($0), count: 100) }
+        let keys = frames.map { FrameKey(length: 100, hash: xxHash32($0)) }
+        let first = FrameCache(folder: folder, limit: 250)
+        for i in 0..<2 {
+            first.add(keys[i], frames[i])
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        _ = first.get(keys[0])
+        let second = FrameCache(folder: folder, limit: 250)
+        second.add(keys[2], frames[2])
+        #expect(second.get(keys[1]) == nil)
+        #expect(second.get(keys[0]) != nil)
     }
 }

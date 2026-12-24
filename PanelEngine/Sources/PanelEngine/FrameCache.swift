@@ -39,8 +39,9 @@ public final class FrameCache: Sendable {
     func get(_ key: FrameKey) -> Data? {
         entries.withLock { entries in
             let file = folder.appending(path: key.fileName)
-            guard entries[key.fileName] != nil else { return nil }
-            guard let data = try? Data(contentsOf: file), data.count == Int(key.length), xxHash32(data) == key.hash else {
+            guard let entry = entries[key.fileName] else { return nil }
+            // The size goes first: a damaged file may be too large to read.
+            guard entry.size == Int(key.length), let data = try? Data(contentsOf: file), data.count == Int(key.length), xxHash32(data) == key.hash else {
                 entries[key.fileName] = nil
                 try? FileManager.default.removeItem(at: file)
                 return nil

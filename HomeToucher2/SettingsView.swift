@@ -50,6 +50,10 @@ private struct ZonesSection: View {
     let settings: AppSettings
 
     @Environment(\.dismiss) private var dismiss
+    /// The home that was chosen, while the panel's name is asked for.
+    @State private var chosen: String?
+    @State private var isNaming = false
+    @State private var newName = ""
 
     var body: some View {
         let saved = model.zoneNames
@@ -57,8 +61,12 @@ private struct ZonesSection: View {
         Section {
             ForEach(names, id: \.self) { name in
                 ZoneRow(name: name, isSelected: settings.zone == name) {
-                    model.select(zone: name)
-                    dismiss()
+                    if settings.needsPanelName {
+                        chosen = name
+                        isNaming = true
+                    } else {
+                        select(name)
+                    }
                 }
                 .deleteDisabled(!saved.contains(name))
             }
@@ -74,6 +82,24 @@ private struct ZonesSection: View {
         } footer: {
             Text("A home is any house or apartment with its own HomeTouch server.")
         }
+        .alert("Name this panel", isPresented: $isNaming) {
+            TextField("Name", text: $newName)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Continue") {
+                settings.panelName = newName
+                // Without a name nothing is chosen, and the next tap asks again.
+                if let chosen, !settings.needsPanelName { select(chosen) }
+            }
+            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text("For example, “Dana’s iPhone”.")
+        }
+    }
+
+    private func select(_ name: String) {
+        model.select(zone: name)
+        dismiss()
     }
 }
 

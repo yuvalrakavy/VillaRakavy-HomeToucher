@@ -104,6 +104,11 @@ final class FrameBufferView: UIView {
     func clear() {
         picture = nil
         geometry = nil
+        // A finger that is down now was meant for the old picture. Lifting it must do nothing in the next house.
+        for recognizer in gestureRecognizers ?? [] where recognizer.isEnabled {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+        }
         pictureLayer.contents = nil
     }
 

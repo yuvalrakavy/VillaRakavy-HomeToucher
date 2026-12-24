@@ -65,6 +65,9 @@ public actor PanelClient {
         var startup = Duration.seconds(3)
         /// How long the size must stay the same before it is used. Folding changes it several times.
         var settle = Duration.milliseconds(250)
+        /// How long a server may be silent in the middle of a message, or before its first picture.
+        /// Long, because a slow server that is left starts its work again.
+        var stall = Duration.seconds(30)
         var retry: [Duration] = [.milliseconds(250), .seconds(1), .seconds(2), .seconds(5)]
     }
 
@@ -115,7 +118,7 @@ public actor PanelClient {
                     // A sound belongs to its connection.
                     defer { sound?.stop() }
                     do {
-                        try await session.run(playsSound: sound != nil) { [sound] event in
+                        try await session.run(playsSound: sound != nil, stall: timing.stall) { [sound] event in
                             switch event {
                             case .image(let image, let changed): await onEvent(.image(image, changed: changed))
                             case .api(let call): await onEvent(.api(call))
@@ -182,8 +185,8 @@ public actor PanelClient {
         } catch ClientError.zoneNotFound {
             // Nobody answered, as when the server restarted with another discovery port. An old size is
             // better than no panel, so only the name must still be this device's.
-            guard let saved, let address = saved.panel, let served = saved.served, let old = saved.query,
-                  Properties.unpack(old)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
+            guard let saved, let address = saved.panel, let served = saved.served, served.identifiesPanel,
+                  let old = saved.query, Properties.unpack(old)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
             return try await open(address, expecting: served)
         }
     }

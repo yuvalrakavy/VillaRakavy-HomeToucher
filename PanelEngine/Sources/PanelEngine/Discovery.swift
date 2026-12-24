@@ -25,8 +25,12 @@ public struct Zone: Sendable, Hashable, Identifiable {
 extension Zone {
     /// Reads what a server announces about itself. A server that says nothing about tests is a real house.
     init(name: String, endpoint: NWEndpoint, record: [String: String]) {
-        self.init(name: name, endpoint: endpoint, latitude: record["latitude"].flatMap(Double.init),
-                  longitude: record["longitude"].flatMap(Double.init), isTest: record["Test"]?.lowercased() == "true")
+        /// Nil for what is no place on Earth. That includes "nan" and "inf", which could not be saved.
+        func degrees(_ field: String, limit: Double) -> Double? {
+            record[field].flatMap(Double.init).flatMap { abs($0) <= limit ? $0 : nil }
+        }
+        self.init(name: name, endpoint: endpoint, latitude: degrees("latitude", limit: 90),
+                  longitude: degrees("longitude", limit: 180), isTest: record["Test"]?.lowercased() == "true")
     }
 }
 

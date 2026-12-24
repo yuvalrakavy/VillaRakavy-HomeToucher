@@ -114,14 +114,18 @@ final class PanelModel {
         let wanted = Choice(zone: zone, caching: settings.cachesImages, name: settings.nameForServers)
         guard wanted != current else { return }
 
-        view.panelName = wanted.name
-        // Before the first layout there is no size to ask for. `layoutChanged` comes back here.
-        guard let panel = panelToAsk(view) else { return }
-
         let previous = connection
         previous?.cancel()
         // The last picture of another house would be misleading.
         if let current, current.zone != zone { view.clear() }
+
+        view.panelName = wanted.name
+        // Before the first layout there is no size to ask for. `layoutChanged` comes back here.
+        guard let panel = panelToAsk(view) else {
+            // Meanwhile touches must not go on to the home that was left.
+            disconnect()
+            return
+        }
         current = wanted
         let client = PanelClient(panel: panel, zones: BonjourZones(), memory: zones,
                                  cache: wanted.caching ? cache : nil, sound: sound)

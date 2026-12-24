@@ -1,0 +1,266 @@
+import CoreGraphics
+import Foundation
+import Synchronization
+
+public enum SessionError: Error, Equatable {
+    case notAPanelServer
+    case rejected(String)
+    case wrongPanel
+    case badPictureSize
+    case messageTooLong
+    case unknownMessage(UInt8)
+}
+
+enum SessionEvent: Sendable {
+    case image(CGImage, changed: CGRect)
+    case api([String: String])
+}
+
+/// One connection to a panel's server, from handshake to disconnect (RFB 3.8 with the HomeTouch additions).
+actor PanelSession {
+    private enum Message {
+        static let frameUpdate: UInt8 = 0
+        static let api: UInt8 = 100
+        static let cachedFrame: UInt8 = 101
+    }
+
+    /// Far above any real screen, and low enough that a broken length cannot fill the memory.
+    private static let maxFrameBytes = 256 * 1024 * 1024
+
+    private let connection: PanelConnection
+    private let cache: FrameCache?
+    private let picture: Framebuffer
+    private let layout: PixelLayout
+    private var buffer: ByteBuffer
+    /// Whether the server believes a finger is down.
+    private let pressed = Mutex(false)
+
+    nonisolated let width: Int
+    nonisolated let height: Int
+
+    /// Connects and completes the handshake. With `verify`, the server must serve that panel.
+    static func open(_ address: HostPort, verify panel: PanelDescription?, cache: FrameCache?,
+                     timeout: Duration) async throws -> PanelSession {
+        let connection = PanelConnection(address)
+        // One limit for connecting and the handshake together: a server may accept and then say nothing.
+        let limit = Task {
+            try await Task.sleep(for: timeout)
+            connection.close()
+        }
+        defer { limit.cancel() }
+        do {
+            try await connection.open(timeout: timeout)
+            return try await withTaskCancellationHandler {
+                try await handshake(connection, verify: panel, cache: cache)
+            } onCancel: {
+                connection.close()
+            }
+        } catch {
+            connection.close()
+            throw error
+        }
+    }
+
+    private static func handshake(_ connection: PanelConnection, verify panel: PanelDescription?,
+                                  cache: FrameCache?) async throws -> PanelSession {
+        var buffer = ByteBuffer()
+        func need(_ n: Int) async throws {
+            while buffer.count < n { buffer.append(try await connection.receive()) }
+        }
+        func reason() async throws -> String {
+            try await need(4)
+            let length = Int(buffer.u32())
+            guard length <= 4096 else { throw SessionError.messageTooLong }
+            try await need(length)
+            return String(decoding: buffer.data(length), as: UTF8.self)
+        }
+
+        try await need(12)
+        guard buffer.data(12).starts(with: Data("RFB ".utf8)) else { throw SessionError.notAPanelServer }
+        connection.send(Data("RFB 003.008\n".utf8))
+
+        try await need(1)
+        let methods = Int(buffer.u8())
+        guard methods > 0 else { throw SessionError.rejected(try await reason()) }
+        try await need(methods)
+        buffer.skip(methods)
+        connection.send(Data([1]))      // no authentication
+
+        try await need(4)
+        guard buffer.u32() == 0 else { throw SessionError.rejected(try await reason()) }
+        connection.send(Data([1]))      // share the panel with other viewers
+
+        try await need(24)
+        let width = Int(buffer.u16()), height = Int(buffer.u16())
+        let layout = PixelLayout(&buffer)
+        let nameLength = Int(buffer.u32())
+        guard nameLength <= 4096 else { throw SessionError.messageTooLong }
+        try await need(nameLength)
+        let name = buffer.data(nameLength)
+        if let panel, !panel.matches(handshakeName: name) { throw SessionError.wrongPanel }
+        guard let picture = Framebuffer(width: width, height: height) else { throw SessionError.badPictureSize }
+        return PanelSession(connection, cache, picture, layout, buffer)
+    }
+
+    private init(_ connection: PanelConnection, _ cache: FrameCache?, _ picture: Framebuffer,
+                 _ layout: PixelLayout, _ buffer: ByteBuffer) {
+        self.connection = connection
+        self.cache = cache
+        self.picture = picture
+        self.layout = layout
+        self.buffer = buffer
+        width = picture.width
+        height = picture.height
+    }
+
+    /// Serves the connection until it ends, which is always reported as an error.
+    func run(_ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
+        let keepalive = Task { [connection] in
+            while true {
+                try await Task.sleep(for: .seconds(300))
+                connection.send(Data([6, 0, 0, 0, 0, 0, 0, 0]))     // an empty clipboard, ignored by both servers
+            }
+        }
+        defer {
+            keepalive.cancel()
+            connection.close()
+        }
+        try await withTaskCancellationHandler {
+            sendEncodings()
+            requestUpdate(incremental: false)
+            while true { try await handleMessage(onEvent) }
+        } onCancel: {
+            close()
+        }
+    }
+
+    /// Ends the session. A finger that is down is lifted first, so no control stays pressed.
+    nonisolated func close() {
+        let down = pressed.withLock { down in
+            defer { down = false }
+            return down
+        }
+        if down {
+            connection.close(after: Self.pointer(down: false, x: 0, y: 0))
+        } else {
+            connection.close()
+        }
+    }
+
+    /// Reports a finger going down on, moving over, or leaving a pixel. Calls are sent in order.
+    nonisolated func pointer(down: Bool, x: Int, y: Int) {
+        pressed.withLock { wasDown in
+            guard down || wasDown else { return }       // a release for a press this session never sent
+            wasDown = down
+            // A finger may slide off the picture before it is lifted.
+            connection.send(Self.pointer(down: down, x: min(max(x, 0), width - 1), y: min(max(y, 0), height - 1)))
+        }
+    }
+
+    private static func pointer(down: Bool, x: Int, y: Int) -> Data {
+        var message = Data([5, down ? 1 : 0])
+        message.put(UInt16(clamping: x))
+        message.put(UInt16(clamping: y))
+        return message
+    }
+
+    private func sendEncodings() {
+        var encodings: [Int32] = [5, 0, 102]
+        if cache != nil { encodings.append(101) }
+        var message = Data([2, 0])
+        message.put(UInt16(encodings.count))
+        for encoding in encodings { message.put(encoding) }
+        connection.send(message)
+    }
+
+    private func requestUpdate(incremental: Bool) {
+        var message = Data([3, incremental ? 1 : 0, 0, 0, 0, 0])
+        message.put(UInt16(width))
+        message.put(UInt16(height))
+        connection.send(message)
+    }
+
+    private func need(_ n: Int) async throws {
+        while buffer.count < n { buffer.append(try await connection.receive()) }
+    }
+
+    private func handleMessage(_ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
+        try await need(1)
+        switch buffer.u8() {
+        case Message.frameUpdate:
+            var decoder = FrameDecoder(layout: layout)
+            while try !decoder.decode(&buffer, into: picture) { buffer.append(try await connection.receive()) }
+            await show(decoder.changed, onEvent)
+            requestUpdate(incremental: true)
+
+        case Message.cachedFrame:
+            try await need(9)
+            let included = buffer.u8() != 0
+            let key = FrameKey(length: buffer.u32(), hash: buffer.u32())
+            guard included else {
+                if let data = cache?.get(key), let changed = apply(data) {
+                    await show(changed, onEvent)
+                    requestUpdate(incremental: true)
+                } else {
+                    connection.send(Data([101]))        // not stored here: ask for the data
+                }
+                return
+            }
+            guard key.length <= Self.maxFrameBytes else { throw SessionError.messageTooLong }
+            try await need(Int(key.length))
+            let data = buffer.data(Int(key.length))
+            guard let changed = apply(data) else { throw SessionError.notAPanelServer }
+            cache?.add(key, data)
+            await show(changed, onEvent)
+            requestUpdate(incremental: true)
+
+        case Message.api:
+            try await need(1)
+            buffer.skip(1)
+            var call: [String: String] = [:]
+            // Only an empty name ends the list. A value may be empty.
+            while let name = try await text(), !name.isEmpty { call[name] = try await text() ?? "" }
+            if call["Method"] == "ServerVersion" {
+                sendApi([("Method", "ViewerVersion"), ("Version", "1"), ("App", "HomeToucher")])
+            }
+            await onEvent(.api(call))
+
+        case let other:
+            // Its length is unknown, so nothing after it can be read.
+            throw SessionError.unknownMessage(other)
+        }
+    }
+
+    private func show(_ changed: CGRect, _ onEvent: @Sendable (SessionEvent) async -> Void) async {
+        guard !changed.isNull, let image = picture.makeImage() else { return }
+        await onEvent(.image(image, changed: changed))
+    }
+
+    /// Draws a complete frame update message. Nil when it is damaged.
+    private func apply(_ data: Data) -> CGRect? {
+        var frame = ByteBuffer(data)
+        var decoder = FrameDecoder(layout: layout)
+        guard frame.count > 0, frame.u8() == Message.frameUpdate,
+              (try? decoder.decode(&frame, into: picture)) == true else { return nil }
+        return decoder.changed
+    }
+
+    private func text() async throws -> String? {
+        try await need(2)
+        let length = Int(buffer.u16()) * 2
+        try await need(length)
+        return String(data: buffer.data(length), encoding: .utf16BigEndian)
+    }
+
+    private func sendApi(_ parameters: [(String, String)]) {
+        var message = Data([Message.api, 0])
+        for (name, value) in parameters {
+            for text in [name, value] {
+                message.put(UInt16(text.utf16.count))
+                for unit in text.utf16 { message.put(unit) }
+            }
+        }
+        message.put(UInt16(0))
+        connection.send(message)
+    }
+}

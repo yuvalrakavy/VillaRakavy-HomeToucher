@@ -357,12 +357,12 @@ final class Run: Sendable {
     private let log = Log()
     private let task = Mutex<Task<Void, Never>?>(nil)
 
-    init(_ target: PanelTarget = .zone("House"), zones: any ZoneDirectory, memory: TestMemory = TestMemory(),
+    init(zones: any ZoneDirectory, memory: TestMemory = TestMemory(),
          cache: FrameCache? = nil, sound: (any SoundOutput)? = nil, panel: PanelDescription = .test(),
          timing: PanelClient.Timing = .test) {
         client = PanelClient(panel: panel, zones: zones, memory: memory, cache: cache, sound: sound, timing: timing)
         let running = Task { [client, log] in
-            await client.run(target) { log.add($0) }
+            await client.run("House") { log.add($0) }
         }
         task.withLock { $0 = running }
     }

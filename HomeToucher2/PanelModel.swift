@@ -23,7 +23,7 @@ final class PanelModel {
 
     /// What the running connection was started with.
     private struct Choice: Equatable {
-        var target: PanelTarget
+        var zone: String
         var caching: Bool
         var name: String
     }
@@ -83,13 +83,13 @@ final class PanelModel {
     /// Makes the connection match the settings. Does nothing when it already does.
     func refresh() {
         guard isActive, let view else { return }
-        guard let target = settings.target else {
+        guard let zone = settings.zone else {
             disconnect()
             view.clear()
             showsSettings = true
             return
         }
-        let wanted = Choice(target: target, caching: settings.savesPictures, name: settings.nameForServers)
+        let wanted = Choice(zone: zone, caching: settings.cachesImages, name: settings.nameForServers)
         guard wanted != current else { return }
 
         view.panelName = wanted.name
@@ -100,7 +100,7 @@ final class PanelModel {
         let previous = connection
         previous?.cancel()
         // The last picture of another house would be misleading.
-        if let current, current.target != target { view.clear() }
+        if let current, current.zone != zone { view.clear() }
         current = wanted
         let client = PanelClient(panel: panel, zones: BonjourZones(), memory: zones,
                                  cache: wanted.caching ? cache : nil, sound: sound)
@@ -108,7 +108,7 @@ final class PanelModel {
         waitForPicture()
         connection = Task { [weak self] in
             await previous?.value                           // its last events must not mix with the new ones
-            await client.run(target) { [weak self] event in await self?.handle(event, from: client) }
+            await client.run(zone) { [weak self] event in await self?.handle(event, from: client) }
         }
     }
 
@@ -178,7 +178,6 @@ final class PanelModel {
     func select(zone name: String) {
         zones.add(name)
         zonesChanged()
-        settings.usesAddress = false
         settings.zone = name
         refresh()
     }

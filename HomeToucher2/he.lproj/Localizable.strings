@@ -2,7 +2,7 @@
 "Panel" = "מסך הבית";
 "Switch home" = "החלפת בית";
 
-/* No connection. The variable is the name of a house or an address. */
+/* No connection. The variable is the name of a home. */
 "No connection to %@" = "אין חיבור אל %@";
 "Still trying…" = "ממשיך לנסות…";
 "Try Now" = "נסה עכשיו";
@@ -12,7 +12,6 @@
 "The home was found, but this panel does not answer. The server may be starting." = "הבית נמצא, אך המסך אינו עונה. ייתכן שהשרת עדיין עולה.";
 "This device is not on Wi-Fi. When you are away, Tailscale must be connected." = "המכשיר אינו מחובר ל-Wi-Fi. מחוץ לבית, Tailscale צריך להיות מחובר.";
 "This home was not found on this network. Check that this is the right Wi-Fi. When you are away, Tailscale must be connected." = "הבית לא נמצא ברשת הזו. בדוק שזו רשת ה-Wi-Fi הנכונה. מחוץ לבית, Tailscale צריך להיות מחובר.";
-"Nothing answers at this address. Check it in Settings." = "אין תשובה מהכתובת הזו. בדוק אותה בהגדרות.";
 
 /* Settings */
 "Settings" = "הגדרות";
@@ -26,10 +25,7 @@
 "Every device needs its own name. With a new name, the server treats this device as a new panel." = "לכל מכשיר צריך שם משלו. אחרי שינוי השם, השרת יתייחס למכשיר כאל מסך חדש.";
 "Vibrate on touch" = "רטט בנגיעה";
 "Keep the screen on while charging" = "השארת המסך דלוק בזמן טעינה";
-"Connect to an address" = "התחברות לכתובת";
-"Address" = "כתובת";
-"Connects straight to one panel and does not look for a home." = "מתחבר ישירות למסך אחד, בלי לחפש בית.";
-"Save pictures" = "שמירת תמונות";
-"Saved pictures" = "תמונות שמורות";
-"Delete saved pictures" = "מחיקת התמונות השמורות";
-"Saved pictures make known screens appear faster." = "תמונות שמורות מאפשרות להציג מהר יותר מסכים מוכרים.";
+"Cache screen images" = "שמירת תמונות המסך במטמון";
+"Cached images" = "תמונות במטמון";
+"Delete cached images" = "מחיקת התמונות מהמטמון";
+"Cached images make known screens appear faster." = "תמונות במטמון מאפשרות להציג מהר יותר מסכים מוכרים.";

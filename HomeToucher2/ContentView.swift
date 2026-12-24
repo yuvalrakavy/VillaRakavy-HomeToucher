@@ -13,9 +13,9 @@ struct ContentView: View {
         ZStack {
             PanelPicture(model: model, isDimmed: !model.isConnected)
                 .ignoresSafeArea()
-            if model.showsNoConnection, let target = model.settings.target {
+            if model.showsNoConnection, let zone = model.settings.zone {
                 GeometryReader { geometry in
-                    NoConnectionView(target: target, tryNow: model.tryNow) { model.showsSettings = true }
+                    NoConnectionView(zone: zone, tryNow: model.tryNow) { model.showsSettings = true }
                         .padding(.bottom, geometry.fold.map { geometry.size.height - $0 } ?? 0)
                 }
             }
@@ -84,8 +84,7 @@ private struct PanelButtons: View {
 
     var body: some View {
         if model.zoneNames.count > 1 {
-            ZoneMenu(names: model.zoneNames, selected: model.settings.usesAddress ? nil : model.settings.zone,
-                     select: model.select)
+            ZoneMenu(names: model.zoneNames, selected: model.settings.zone, select: model.select)
                 .frame(width: width)
         }
         Button { model.showsSettings = true } label: {

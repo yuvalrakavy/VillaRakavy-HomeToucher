@@ -9,7 +9,7 @@ import SwiftUI
 
 /// Says which house cannot be reached, and why as far as this device can tell. The app keeps trying meanwhile.
 struct NoConnectionView: View {
-    let target: PanelTarget
+    let zone: String
     let tryNow: () -> Void
     let openSettings: () -> Void
 
@@ -20,7 +20,7 @@ struct NoConnectionView: View {
     @State private var found: [String] = []
 
     private var advice: ConnectionAdvice {
-        ConnectionAdvice(target: target, hasNetwork: hasNetwork, hasWiFi: hasWiFi,
+        ConnectionAdvice(zone: zone, hasNetwork: hasNetwork, hasWiFi: hasWiFi,
                          mayUseLocalNetwork: mayUseLocalNetwork, found: found)
     }
 
@@ -53,7 +53,7 @@ struct NoConnectionView: View {
 
     private var content: some View {
         VStack(spacing: 16) {
-            title
+            Text("No connection to \(zone)", comment: "The variable is the name of a home")
                 .font(.title2.bold())
             Text(advice.text)
                 .foregroundStyle(.secondary)
@@ -79,13 +79,6 @@ struct NoConnectionView: View {
         .frame(maxWidth: 480)
         .padding(24)
     }
-
-    private var title: Text {
-        switch target {
-        case .zone(let name): Text("No connection to \(name)", comment: "The variable is the name of a house")
-        case .direct(let address): Text("No connection to \(address.host)", comment: "The variable is a network address")
-        }
-    }
 }
 
 private extension ConnectionAdvice {
@@ -96,7 +89,6 @@ private extension ConnectionAdvice {
         case .panelNotAnswering: "The home was found, but this panel does not answer. The server may be starting."
         case .away: "This device is not on Wi-Fi. When you are away, Tailscale must be connected."
         case .notFound: "This home was not found on this network. Check that this is the right Wi-Fi. When you are away, Tailscale must be connected."
-        case .addressNotAnswering: "Nothing answers at this address. Check it in Settings."
         }
     }
 }

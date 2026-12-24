@@ -8,15 +8,16 @@ public enum ConnectionAdvice: Sendable, Equatable {
     case away
     /// On Wi-Fi, but the house is not there.
     case notFound
-    case addressNotAnswering
 
-    public init(target: PanelTarget, hasNetwork: Bool, hasWiFi: Bool, mayUseLocalNetwork: Bool, found: [String]) {
-        guard hasNetwork else { self = .noNetwork; return }
-        switch target {
-        case _ where !mayUseLocalNetwork: self = .localNetworkNotAllowed
-        case .direct: self = .addressNotAnswering
-        case .zone(let name) where found.contains(name): self = .panelNotAnswering
-        case .zone: self = hasWiFi ? .notFound : .away
+    public init(zone: String, hasNetwork: Bool, hasWiFi: Bool, mayUseLocalNetwork: Bool, found: [String]) {
+        self = if !hasNetwork {
+            .noNetwork
+        } else if !mayUseLocalNetwork {
+            .localNetworkNotAllowed
+        } else if found.contains(zone) {
+            .panelNotAnswering
+        } else {
+            hasWiFi ? .notFound : .away
         }
     }
 }

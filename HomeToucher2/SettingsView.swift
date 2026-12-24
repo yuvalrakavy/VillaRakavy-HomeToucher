@@ -18,20 +18,19 @@ struct SettingsView: View {
             Form {
                 ZonesSection(model: model, settings: settings)
                 PanelSection(settings: settings)
-                AddressSection(settings: settings)
-                PicturesSection(settings: settings, cache: model.cache)
+                CacheSection(settings: settings, cache: model.cache)
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
-                        .disabled(settings.target == nil)
+                        .disabled(settings.zone == nil)
                 }
             }
         }
-        // Without anything to connect to there is nothing to go back to.
-        .interactiveDismissDisabled(settings.target == nil)
+        // Without a home there is nothing to go back to.
+        .interactiveDismissDisabled(settings.zone == nil)
     }
 }
 
@@ -47,7 +46,7 @@ private struct ZonesSection: View {
         let saved = model.zoneNames
         Section {
             ForEach(Set(saved).union(found).sorted(), id: \.self) { name in
-                ZoneRow(name: name, isSelected: !settings.usesAddress && settings.zone == name) {
+                ZoneRow(name: name, isSelected: settings.zone == name) {
                     model.select(zone: name)
                     dismiss()
                 }
@@ -118,27 +117,7 @@ private struct PanelSection: View {
     }
 }
 
-private struct AddressSection: View {
-    @Bindable var settings: AppSettings
-
-    var body: some View {
-        Section {
-            Toggle("Connect to an address", isOn: $settings.usesAddress)
-            if settings.usesAddress {
-                TextField("Address", text: $settings.address, prompt: Text(verbatim: "10.0.0.5:5900"))
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .environment(\.layoutDirection, .leftToRight)
-            }
-        } footer: {
-            Text("Connects straight to one panel and does not look for a home.")
-        }
-    }
-}
-
-private struct PicturesSection: View {
+private struct CacheSection: View {
     @Bindable var settings: AppSettings
     let cache: FrameCache
 
@@ -146,15 +125,15 @@ private struct PicturesSection: View {
 
     var body: some View {
         Section {
-            Toggle("Save pictures", isOn: $settings.savesPictures)
-            LabeledContent("Saved pictures") { Text(Int64(size), format: .byteCount(style: .file)) }
-            Button("Delete saved pictures", role: .destructive) {
+            Toggle("Cache screen images", isOn: $settings.cachesImages)
+            LabeledContent("Cached images") { Text(Int64(size), format: .byteCount(style: .file)) }
+            Button("Delete cached images", role: .destructive) {
                 cache.clear()
                 size = cache.size
             }
             .disabled(size == 0)
         } footer: {
-            Text("Saved pictures make known screens appear faster.")
+            Text("Cached images make known screens appear faster.")
         }
         .onAppear { size = cache.size }
     }

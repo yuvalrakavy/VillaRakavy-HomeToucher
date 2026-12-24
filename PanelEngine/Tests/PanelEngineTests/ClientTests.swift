@@ -345,8 +345,11 @@ import Testing
         listener.start(queue: .global())
         defer { listener.cancel() }
         #expect(await eventually { (listener.port?.rawValue ?? 0) != 0 })
-        let run = Run(.direct(HostPort(host: "127.0.0.1", port: listener.port!.rawValue)), zones: NoZones())
-        #expect(await eventually { !run.problems.isEmpty })
+        let run = Run(zones: NoZones(), memory: TestMemory(SavedZone(
+            panel: HostPort(host: "127.0.0.1", port: listener.port!.rawValue),
+            query: PanelDescription.test(100, 80).query(for: "House"), served: PanelDescription.test().served(as: "Test"))))
+        #expect(await eventually(8) { !run.problems.isEmpty })
+        #expect(run.problems.first?.contains("zoneNotFound") == false, "the port was tried")
     }
 
     @Test func stoppingEndsPromptly() async throws {

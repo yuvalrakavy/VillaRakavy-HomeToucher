@@ -2,7 +2,7 @@
 "Panel" = "Panel";
 "Switch home" = "Switch home";
 
-/* No connection. The variable is the name of a house or an address. */
+/* No connection. The variable is the name of a home. */
 "No connection to %@" = "No connection to %@";
 "Still trying…" = "Still trying…";
 "Try Now" = "Try Now";
@@ -12,7 +12,6 @@
 "The home was found, but this panel does not answer. The server may be starting." = "The home was found, but this panel does not answer. The server may be starting.";
 "This device is not on Wi-Fi. When you are away, Tailscale must be connected." = "This device is not on Wi-Fi. When you are away, Tailscale must be connected.";
 "This home was not found on this network. Check that this is the right Wi-Fi. When you are away, Tailscale must be connected." = "This home was not found on this network. Check that this is the right Wi-Fi. When you are away, Tailscale must be connected.";
-"Nothing answers at this address. Check it in Settings." = "Nothing answers at this address. Check it in Settings.";
 
 /* Settings */
 "Settings" = "Settings";
@@ -26,10 +25,7 @@
 "Every device needs its own name. With a new name, the server treats this device as a new panel." = "Every device needs its own name. With a new name, the server treats this device as a new panel.";
 "Vibrate on touch" = "Vibrate on touch";
 "Keep the screen on while charging" = "Keep the screen on while charging";
-"Connect to an address" = "Connect to an address";
-"Address" = "Address";
-"Connects straight to one panel and does not look for a home." = "Connects straight to one panel and does not look for a home.";
-"Save pictures" = "Save pictures";
-"Saved pictures" = "Saved pictures";
-"Delete saved pictures" = "Delete saved pictures";
-"Saved pictures make known screens appear faster." = "Saved pictures make known screens appear faster.";
+"Cache screen images" = "Cache screen images";
+"Cached images" = "Cached images";
+"Delete cached images" = "Delete cached images";
+"Cached images make known screens appear faster." = "Cached images make known screens appear faster.";

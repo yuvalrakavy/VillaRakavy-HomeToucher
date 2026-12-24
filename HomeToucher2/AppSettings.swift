@@ -13,11 +13,7 @@ final class AppSettings {
     /// The house to connect to, by the name its server announces.
     var zone: String? { didSet { store.set(zone, forKey: "HomeTouchManagerServiceName") } }
     var selectsByLocation: Bool { didSet { store.set(selectsByLocation, forKey: "GeoSelectEnabled") } }
-    var savesPictures: Bool { didSet { store.set(!savesPictures, forKey: "DisableCaching") } }
-
-    /// Connect to a panel's port entered by hand, not to a zone.
-    var usesAddress: Bool { didSet { store.set(usesAddress, forKey: "UseSpecificServer") } }
-    var address: String { didSet { store.set(address, forKey: "SpecificServerAddress") } }
+    var cachesImages: Bool { didSet { store.set(!cachesImages, forKey: "DisableCaching") } }
 
     /// Empty for the device's own name.
     var panelName: String { didSet { store.set(panelName, forKey: "PanelName") } }
@@ -29,17 +25,10 @@ final class AppSettings {
     init() {
         zone = store.string(forKey: "HomeTouchManagerServiceName")
         selectsByLocation = store.bool(forKey: "GeoSelectEnabled")
-        savesPictures = !store.bool(forKey: "DisableCaching")
-        usesAddress = store.bool(forKey: "UseSpecificServer")
-        address = store.string(forKey: "SpecificServerAddress") ?? ""
+        cachesImages = !store.bool(forKey: "DisableCaching")
         panelName = store.string(forKey: "PanelName") ?? ""
         vibrates = store.object(forKey: "Vibrates") as? Bool ?? true
         staysOnWhileCharging = store.bool(forKey: "StaysOnWhileCharging")
-    }
-
-    /// What to connect to. Nil when no zone was chosen, or when the typed address is unusable.
-    var target: PanelTarget? {
-        usesAddress ? HostPort(typed: address).map { .direct($0) } : zone.map { .zone($0) }
     }
 
     /// The name by which servers know this panel.

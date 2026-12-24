@@ -183,25 +183,16 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(area(951, 669, fold: 300).frame.height == 669, "only a tall window has a standing half")
     }
 
-    @Test func addressesTypedByHand() {
-        #expect(HostPort(typed: " 10.0.0.5 ") == HostPort(host: "10.0.0.5", port: 5900))
-        #expect(HostPort(typed: "my-house.local:5903") == HostPort(host: "my-house.local", port: 5903))
-        for wrong in ["", ":5900", "10.0.0.5:", "10.0.0.5:0", "10.0.0.5:70000", "10.0.0.5:x", "a b", "a:1:2", "http://x"] {
-            #expect(HostPort(typed: wrong) == nil, "\(wrong)")
-        }
-    }
-
     @Test func adviceNamesTheLikeliestReason() {
-        func advice(_ target: PanelTarget = .zone("House"), network: Bool = true, wifi: Bool = true,
+        func advice(network: Bool = true, wifi: Bool = true,
                     allowed: Bool = true, found: [String] = ["Other"]) -> ConnectionAdvice {
-            ConnectionAdvice(target: target, hasNetwork: network, hasWiFi: wifi, mayUseLocalNetwork: allowed, found: found)
+            ConnectionAdvice(zone: "House", hasNetwork: network, hasWiFi: wifi, mayUseLocalNetwork: allowed, found: found)
         }
         #expect(advice(network: false, allowed: false) == .noNetwork)
         #expect(advice(allowed: false) == .localNetworkNotAllowed)
         #expect(advice(found: ["Other", "House"]) == .panelNotAnswering)
         #expect(advice(wifi: false) == .away)
         #expect(advice() == .notFound)
-        #expect(advice(.direct(HostPort(host: "a", port: 1)), wifi: false) == .addressNotAnswering)
     }
 
     // MARK: Cache

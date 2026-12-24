@@ -3,13 +3,6 @@ import Foundation
 import Network
 import Synchronization
 
-public enum PanelTarget: Sendable, Equatable {
-    /// A HomeTouch server by the name it announces.
-    case zone(String)
-    /// A panel port entered by hand.
-    case direct(HostPort)
-}
-
 public enum PanelEvent: Sendable {
     /// Looking for the server, or trying again after a failure.
     case connecting(lastProblem: String?)
@@ -93,8 +86,9 @@ public actor PanelClient {
         self.timing = timing
     }
 
-    /// Stays connected until the calling task is cancelled. One call at a time.
-    public func run(_ target: PanelTarget, onEvent: @escaping @Sendable (PanelEvent) async -> Void) async {
+    /// Stays connected to this device's panel in a zone, named as its server announces it, until the calling
+    /// task is cancelled. One call at a time.
+    public func run(_ zone: String, onEvent: @escaping @Sendable (PanelEvent) async -> Void) async {
         var failures = 0
         var problem: String?
         while !Task.isCancelled {
@@ -102,7 +96,7 @@ public actor PanelClient {
             await onEvent(.connecting(lastProblem: problem))
             do {
                 // A saved port whose session failed gets no second chance before the server is asked.
-                let session = try await connect(target, as: used, trySavedPort: failures == 0)
+                let session = try await connect(zone, as: used, trySavedPort: failures == 0)
                 active.withLock { $0 = (session, used) }
                 defer { active.withLock { $0 = nil } }
                 if used.sameSize(as: panel) {
@@ -165,27 +159,22 @@ public actor PanelClient {
 
     // MARK: Connecting
 
-    private func connect(_ target: PanelTarget, as panel: PanelDescription, trySavedPort: Bool) async throws -> PanelSession {
-        switch target {
-        case .direct(let address):
-            return try await open(address, expecting: nil)
-        case .zone(let name):
-            let saved = memory.load(name)
-            let query = panel.query(for: name)
-            // After another query the server could answer differently, so the saved port is only good for the same one.
-            if trySavedPort, let saved, let address = saved.panel, let served = saved.served,
-               served.identifiesPanel, saved.query == query {
-                return try await connect(savedPort: address, expecting: served, zone: name, saved, query)
-            }
-            do {
-                return try await ask(name, saved, query)
-            } catch ClientError.zoneNotFound {
-                // Nobody answered, as when the server restarted with another discovery port. An old size is
-                // better than no panel, so only the name must still be this device's.
-                guard let saved, let address = saved.panel, let served = saved.served, let old = saved.query,
-                      Properties.unpack(old)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
-                return try await open(address, expecting: served)
-            }
+    private func connect(_ name: String, as panel: PanelDescription, trySavedPort: Bool) async throws -> PanelSession {
+        let saved = memory.load(name)
+        let query = panel.query(for: name)
+        // After another query the server could answer differently, so the saved port is only good for the same one.
+        if trySavedPort, let saved, let address = saved.panel, let served = saved.served,
+           served.identifiesPanel, saved.query == query {
+            return try await connect(savedPort: address, expecting: served, zone: name, saved, query)
+        }
+        do {
+            return try await ask(name, saved, query)
+        } catch ClientError.zoneNotFound {
+            // Nobody answered, as when the server restarted with another discovery port. An old size is
+            // better than no panel, so only the name must still be this device's.
+            guard let saved, let address = saved.panel, let served = saved.served, let old = saved.query,
+                  Properties.unpack(old)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
+            return try await open(address, expecting: served)
         }
     }
 

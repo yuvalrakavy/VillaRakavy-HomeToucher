@@ -33,18 +33,25 @@ public struct PanelDescription: Sendable, Equatable {
             ("SafeLeft", String(safeLeft)), ("SafeRight", String(safeRight)),
         ])
     }
+}
 
-    /// Whether the name in an RFB handshake is this panel's.
-    ///
-    /// The legacy server converts the name to one byte per character in its Windows code page, so
-    /// "Yuval's iPhone" with a curly apostrophe comes back changed there: only ASCII characters can be
-    /// compared. The Store sends "HomeTouch" for every panel until yuvalrakavy/Store#683 is done.
-    func matches(handshakeName: Data) -> Bool {
-        if handshakeName == Data(name.utf8) || handshakeName == Data("HomeTouch".utf8) { return true }
-        let expected = Array(name.utf16)
-        guard expected.count == handshakeName.count, expected.contains(where: { $0 < 0x80 }) else { return false }
-        return zip(expected, handshakeName).allSatisfy { $0 >= 0x80 || $0 == UInt16($1) }
+/// What a server says about a panel in the RFB handshake.
+///
+/// A new server puts a digest of the panel's settings before the name, and the legacy server converts the
+/// name to its Windows code page. So the name is never read, only compared with an earlier one.
+public struct ServedPanel: Sendable, Equatable, Codable {
+    public var name: Data
+    public var width: Int
+    public var height: Int
+
+    public init(name: Data, width: Int, height: Int) {
+        self.name = name
+        self.width = width
+        self.height = height
     }
+
+    /// The Store sends "HomeTouch" for every panel until yuvalrakavy/Store#683 is done.
+    var identifiesPanel: Bool { name != Data("HomeTouch".utf8) }
 }
 
 public struct HostPort: Sendable, Equatable, Codable {

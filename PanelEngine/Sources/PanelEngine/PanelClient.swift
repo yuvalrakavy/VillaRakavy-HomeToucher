@@ -22,18 +22,22 @@ public enum PanelEvent: Sendable {
 public struct SavedZone: Sendable, Equatable, Codable {
     /// The server's address and discovery port.
     public var manager: HostPort?
-    /// Where the panel named `panelName` was last served.
+    /// Where the panel was last served.
     public var panel: HostPort?
-    public var panelName: String?
+    /// The discovery query that led there, and what the server then said about the panel.
+    public var query: Data?
+    public var served: ServedPanel?
     /// Where the house is, as the server announces it.
     public var latitude: Double?
     public var longitude: Double?
 
-    public init(manager: HostPort? = nil, panel: HostPort? = nil, panelName: String? = nil,
+    public init(manager: HostPort? = nil, panel: HostPort? = nil,
+                query: Data? = nil, served: ServedPanel? = nil,
                 latitude: Double? = nil, longitude: Double? = nil) {
         self.manager = manager
         self.panel = panel
-        self.panelName = panelName
+        self.query = query
+        self.served = served
         self.latitude = latitude
         self.longitude = longitude
     }
@@ -52,6 +56,8 @@ public actor PanelClient {
         /// How long to look for the server before trying the remembered panel port.
         var locate = Duration.seconds(4)
         var connect = Duration.seconds(8)
+        /// How long the saved port is tried alone, before the server is asked as well.
+        var headStart = Duration.seconds(1)
         /// How long a port may refuse: a server that has just been started is not listening yet.
         var startup = Duration.seconds(3)
         /// How long the size must stay the same before it is used. Folding changes it several times.
@@ -89,7 +95,8 @@ public actor PanelClient {
             let used = panel
             await onEvent(.connecting(lastProblem: problem))
             do {
-                let session = try await connect(target, as: used)
+                // A saved port whose session failed gets no second chance before the server is asked.
+                let session = try await connect(target, as: used, trySavedPort: failures == 0)
                 active.withLock { $0 = (session, used) }
                 defer { active.withLock { $0 = nil } }
                 if used.sameSize(as: panel) {
@@ -147,24 +154,73 @@ public actor PanelClient {
 
     // MARK: Connecting
 
-    private func connect(_ target: PanelTarget, as panel: PanelDescription) async throws -> PanelSession {
+    private func connect(_ target: PanelTarget, as panel: PanelDescription, trySavedPort: Bool) async throws -> PanelSession {
         switch target {
         case .direct(let address):
-            return try await open(address, verify: nil)
+            return try await open(address, expecting: nil)
         case .zone(let name):
             let saved = memory.load(name)
-            if let reply = await locate(name, saved?.manager, panel) {
-                let session = try await open(reply.panel, verify: nil)
-                memory.save(SavedZone(manager: reply.manager ?? saved?.manager, panel: reply.panel, panelName: panel.name,
-                                      latitude: reply.zone?.latitude ?? saved?.latitude,
-                                      longitude: reply.zone?.longitude ?? saved?.longitude), for: name)
-                return session
+            // After another query the server could answer differently, so the saved port is only good for the same one.
+            if trySavedPort, let saved, let address = saved.panel, let served = saved.served,
+               served.identifiesPanel, saved.query == panel.query {
+                return try await connect(savedPort: address, expecting: served, zone: name, saved, as: panel)
             }
-            // Nobody answered, as when the server restarted with another discovery port. The port may have
-            // been given to another panel since, so its name is checked.
-            guard let address = saved?.panel, saved?.panelName == panel.name else { throw ClientError.zoneNotFound(name) }
-            return try await open(address, verify: panel)
+            do {
+                return try await ask(name, saved, as: panel)
+            } catch ClientError.zoneNotFound {
+                // Nobody answered, as when the server restarted with another discovery port. An old size is
+                // better than no panel, so only the name must still be this device's.
+                guard let saved, let address = saved.panel, let served = saved.served, let query = saved.query,
+                      Properties.unpack(query)["Name"] == panel.name else { throw ClientError.zoneNotFound(name) }
+                return try await open(address, expecting: served)
+            }
         }
+    }
+
+    /// Tries the port used last time, and asks the server where the panel is as soon as that fails or takes long.
+    private func connect(savedPort address: HostPort, expecting served: ServedPanel, zone name: String,
+                         _ saved: SavedZone, as panel: PanelDescription) async throws -> PanelSession {
+        let (cache, timing) = (cache, timing)
+        return try await withThrowingTaskGroup(of: Result<PanelSession, any Error>?.self) { group in
+            group.addTask {
+                let session = try? await PanelSession.open(address, expecting: served, cache: cache, timeout: timing.connect)
+                return session.map { .success($0) }
+            }
+            group.addTask {
+                try? await Task.sleep(for: timing.headStart)
+                return nil
+            }
+            var asked = false
+            var problem: any Error = ClientError.zoneNotFound(name)
+            while let result = try await group.next() {
+                switch result {
+                case .success(let session):
+                    group.cancelAll()
+                    for try await late in group { try? late?.get().close() }
+                    return session
+                case .failure(let error):
+                    problem = error
+                case nil:
+                    guard !asked else { continue }
+                    asked = true
+                    group.addTask {
+                        do { return .success(try await self.ask(name, saved, as: panel)) } catch { return .failure(error) }
+                    }
+                }
+            }
+            throw problem
+        }
+    }
+
+    /// Asks the server for the panel's port, connects, and remembers both and what the server then said.
+    private func ask(_ name: String, _ saved: SavedZone?, as panel: PanelDescription) async throws -> PanelSession {
+        guard let reply = await locate(name, saved?.manager, panel) else { throw ClientError.zoneNotFound(name) }
+        let session = try await open(reply.panel, expecting: nil)
+        memory.save(SavedZone(manager: reply.manager ?? saved?.manager, panel: reply.panel,
+                              query: panel.query, served: session.served,
+                              latitude: reply.zone?.latitude ?? saved?.latitude,
+                              longitude: reply.zone?.longitude ?? saved?.longitude), for: name)
+        return session
     }
 
     /// Asks the announced server and the remembered address. The first answer wins.
@@ -207,11 +263,11 @@ public actor PanelClient {
         }
     }
 
-    private func open(_ address: HostPort, verify: PanelDescription?) async throws -> PanelSession {
+    private func open(_ address: HostPort, expecting served: ServedPanel?) async throws -> PanelSession {
         let end = ContinuousClock.now + timing.startup
         while true {
             do {
-                return try await PanelSession.open(address, verify: verify, cache: cache, timeout: timing.connect)
+                return try await PanelSession.open(address, expecting: served, cache: cache, timeout: timing.connect)
             } catch ConnectionError.refused where ContinuousClock.now < end {
                 try await Task.sleep(for: .milliseconds(100))
             }

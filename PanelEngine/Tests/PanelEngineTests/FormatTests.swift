@@ -46,17 +46,6 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(Properties.serverAddress(in: Data(repeating: 0xff, count: 40)) == nil)
     }
 
-    @Test func recognisesItsOwnNameOnly() {
-        let panel = PanelDescription.test(name: "Yuval\u{2019}s iPhone")
-        #expect(panel.matches(handshakeName: Data("Yuval\u{2019}s iPhone".utf8)))
-        #expect(panel.matches(handshakeName: Data("Yuval".utf8) + [0x92] + Data("s iPhone".utf8)), "Windows code page")
-        #expect(panel.matches(handshakeName: Data("HomeTouch".utf8)), "the Store until it sends names")
-        #expect(!panel.matches(handshakeName: Data("Kitchen".utf8)))
-        #expect(!panel.matches(handshakeName: Data("Yuval\u{2019}s iPad".utf8)))
-        // With no ASCII character, nothing could be compared, so it must not pass as a match.
-        #expect(!PanelDescription.test(name: "סלון").matches(handshakeName: Data("Hall".utf8)))
-    }
-
     @Test func hashMatchesTheReference() {
         // Published xxHash32 values, seed 0.
         #expect(xxHash32(Data()) == 0x02CC_5D05)

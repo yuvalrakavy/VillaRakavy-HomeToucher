@@ -19,7 +19,9 @@ import Testing
         #expect(await eventually { server.received.count >= 3 })
         #expect(server.received == [.encodings([5, 0, 102]), .updateRequest(incremental: false, width: 64, height: 48),
                                     .updateRequest(incremental: true, width: 64, height: 48)])
-        #expect(memory.house == SavedZone(manager: server.discoveryAddress, panel: server.panelAddress, panelName: "Test"))
+        #expect(memory.house == SavedZone(manager: server.discoveryAddress, panel: server.panelAddress,
+                                          query: PanelDescription.test().query,
+                                          served: PanelDescription.test().served(as: kind == .store ? "HomeTouch" : "Test")))
     }
 
     @Test func aLostQueryIsSentAgain() async throws {
@@ -58,18 +60,19 @@ import Testing
         #expect(await eventually { !run.images.isEmpty })
     }
 
+    /// The device has another size than last time, so it asks, and nobody answers.
     @Test(arguments: [FakeServer.Kind.legacy, .store]) func fallsBackToTheRememberedPort(_ kind: FakeServer.Kind) async throws {
         let server = try await FakeServer(kind) { $0.silentDiscovery = true }
         defer { server.stop() }
-        let saved = SavedZone(manager: server.discoveryAddress, panel: server.panelAddress, panelName: "Test")
-        let run = Run(zones: NoZones(), memory: TestMemory(saved))
+        let run = Run(zones: NoZones(), memory: TestMemory(saved(server)), panel: .test(100, 80))
         #expect(await eventually { !run.images.isEmpty })
+        #expect(server.state.withLock { !$0.queries.isEmpty })
     }
 
     @Test func refusesAnotherPanelOnTheRememberedPort() async throws {
         let server = try await FakeServer { $0.silentDiscovery = true; $0.name = "Kitchen" }
         defer { server.stop() }
-        let run = Run(zones: NoZones(), memory: TestMemory(SavedZone(panel: server.panelAddress, panelName: "Test")))
+        let run = Run(zones: NoZones(), memory: TestMemory(saved(server)), panel: .test(100, 80))
         #expect(await eventually { !run.problems.isEmpty })
         #expect(run.problems.first == "wrongPanel")
         #expect(run.images.isEmpty && server.received.isEmpty)
@@ -78,9 +81,119 @@ import Testing
     @Test func aRememberedPortOfAnotherPanelNameIsNotUsed() async throws {
         let server = try await FakeServer(.store) { $0.silentDiscovery = true }
         defer { server.stop() }
-        let run = Run(zones: NoZones(), memory: TestMemory(SavedZone(panel: server.panelAddress, panelName: "Old name")))
+        let run = Run(zones: NoZones(), memory: TestMemory(saved(server)), panel: .test(name: "New name"))
         #expect(await eventually { !run.problems.isEmpty })
         #expect(server.state.withLock { $0.connectionCount } == 0)
+    }
+
+    // MARK: The saved port first
+
+    @Test(arguments: [FakeServer.Kind.legacy, .digest]) func theSecondTimeNobodyIsAsked(_ kind: FakeServer.Kind) async throws {
+        let server = try await FakeServer(kind)
+        defer { server.stop() }
+        // Not ASCII: the name is compared as it came.
+        let panel = PanelDescription.test(name: "סלון")
+        let memory = TestMemory()
+        let first = Run(zones: FixedZones(batches: [[server.zone]]), memory: memory, panel: panel)
+        #expect(await eventually { !first.images.isEmpty })
+        await first.stop()
+        let queries = server.state.withLock { $0.queries.count }
+
+        let second = Run(zones: FixedZones(batches: [[server.zone]]), memory: memory, panel: panel)
+        #expect(await eventually { !second.images.isEmpty })
+        #expect(server.state.withLock { $0.queries.count } == queries)
+    }
+
+    @Test func aServerThatNamesNoPanelIsAskedEveryTime() async throws {
+        let server = try await FakeServer(.store)
+        defer { server.stop() }
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), memory: TestMemory(saved(server)))
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(server.state.withLock { !$0.queries.isEmpty && $0.connectionCount == 1 })
+    }
+
+    enum Change: CaseIterable { case name, size, digestOnly }
+
+    @Test(arguments: Change.allCases) func somethingElseOnTheSavedPortIsLeftAndTheServerAsked(_ change: Change) async throws {
+        let server = try await FakeServer(change == .digestOnly ? .digest : .legacy)
+        defer { server.stop() }
+        let memory = TestMemory(saved(server))
+        server.state.withLock { s in
+            switch change {
+            case .name: s.name = "Kitchen"
+            case .size: s.width = 100
+            case .digestOnly: s.safeLeft = "20"
+            }
+        }
+        // Only the comparison may lead to the query, not a slow connection.
+        var timing = PanelClient.Timing.test
+        timing.headStart = .seconds(30)
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), memory: memory, timing: timing)
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(run.problems.isEmpty)
+        #expect(run.sizes == [CGSize(width: 64, height: 48)])
+        #expect(server.state.withLock { !$0.queries.isEmpty && $0.connectionCount == 2 })
+        let greetings = server.received.filter { if case .encodings = $0 { true } else { false } }
+        #expect(greetings.count == 1, "nothing is sent to the other panel")
+    }
+
+    @Test func aChangeOfThisDeviceIsReportedBeforeConnecting() async throws {
+        let server = try await FakeServer(.digest)
+        defer { server.stop() }
+        var panel = PanelDescription.test()
+        panel.safeLeft = 20
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), memory: TestMemory(saved(server)), panel: panel)
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(server.state.withLock { $0.queries.first?["SafeLeft"] == "20" && $0.connectionCount == 1 })
+    }
+
+    @Test func aRefusedSavedPortAsksAtOnce() async throws {
+        let old = try await FakeServer(), server = try await FakeServer()
+        defer { server.stop() }
+        var memory = saved(server)
+        memory.panel = old.panelAddress
+        old.stop()
+        try await Task.sleep(for: .milliseconds(50))
+        var timing = PanelClient.Timing.test
+        timing.headStart = .seconds(30)
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), memory: TestMemory(memory), timing: timing)
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(run.problems.isEmpty)
+    }
+
+    @Test func aSilentSavedPortDoesNotHoldUpTheQuery() async throws {
+        let silent = try NWListener(using: .tcp)
+        silent.newConnectionHandler = { $0.start(queue: .global()) }
+        silent.start(queue: .global())
+        let server = try await FakeServer()
+        defer { silent.cancel(); server.stop() }
+        #expect(await eventually { (silent.port?.rawValue ?? 0) != 0 })
+        var memory = saved(server)
+        memory.panel = HostPort(host: "127.0.0.1", port: silent.port!.rawValue)
+        let start = ContinuousClock.now
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), memory: TestMemory(memory))
+        #expect(await eventually { !run.images.isEmpty })
+        #expect(ContinuousClock.now - start < .seconds(1.5), "the silent port has 2 seconds")
+    }
+
+    @Test func aSavedPortWhoseSessionFailsIsNotTriedForever() async throws {
+        let server = try await FakeServer { $0.firstMessage = Data([77]) }
+        defer { server.stop() }
+        let run = Run(zones: FixedZones(batches: [[server.zone]]), memory: TestMemory(saved(server)))
+        #expect(await eventually { run.problems.count >= 2 })
+        #expect(server.state.withLock { !$0.queries.isEmpty })
+    }
+
+    /// What this device remembers after it was connected to that server.
+    private func saved(_ server: FakeServer) -> SavedZone {
+        let panel = PanelDescription.test()
+        let name = switch server.kind {
+        case .legacy: "Test"
+        case .digest: String(format: "%012x:", xxHash32(Data("64 48 0".utf8))) + "Test"
+        case .store: "HomeTouch"
+        }
+        return SavedZone(manager: server.discoveryAddress, panel: server.panelAddress, query: panel.query,
+                         served: panel.served(as: name))
     }
 
     @Test func reportsAndRetriesWhenNothingAnswers() async throws {

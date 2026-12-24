@@ -35,11 +35,12 @@ actor PanelSession {
     /// Whether the server believes a finger is down.
     private let pressed = Mutex(false)
 
-    nonisolated let width: Int
-    nonisolated let height: Int
+    nonisolated let served: ServedPanel
+    nonisolated var width: Int { served.width }
+    nonisolated var height: Int { served.height }
 
-    /// Connects and completes the handshake. With `verify`, the server must serve that panel.
-    static func open(_ address: HostPort, verify panel: PanelDescription?, cache: FrameCache?,
+    /// Connects and completes the handshake. With `expected`, the server must serve exactly that.
+    static func open(_ address: HostPort, expecting expected: ServedPanel?, cache: FrameCache?,
                      timeout: Duration) async throws -> PanelSession {
         let connection = PanelConnection(address)
         // One limit for connecting and the handshake together: a server may accept and then say nothing.
@@ -51,7 +52,7 @@ actor PanelSession {
         do {
             try await connection.open(timeout: timeout)
             return try await withTaskCancellationHandler {
-                try await handshake(connection, verify: panel, cache: cache)
+                try await handshake(connection, expecting: expected, cache: cache)
             } onCancel: {
                 connection.close()
             }
@@ -61,7 +62,7 @@ actor PanelSession {
         }
     }
 
-    private static func handshake(_ connection: PanelConnection, verify panel: PanelDescription?,
+    private static func handshake(_ connection: PanelConnection, expecting expected: ServedPanel?,
                                   cache: FrameCache?) async throws -> PanelSession {
         var buffer = ByteBuffer()
         func need(_ n: Int) async throws {
@@ -96,21 +97,20 @@ actor PanelSession {
         let nameLength = Int(buffer.u32())
         guard nameLength <= 4096 else { throw SessionError.messageTooLong }
         try await need(nameLength)
-        let name = buffer.data(nameLength)
-        if let panel, !panel.matches(handshakeName: name) { throw SessionError.wrongPanel }
+        let served = ServedPanel(name: buffer.data(nameLength), width: width, height: height)
+        if let expected, served != expected { throw SessionError.wrongPanel }
         guard let picture = Framebuffer(width: width, height: height) else { throw SessionError.badPictureSize }
-        return PanelSession(connection, cache, picture, layout, buffer)
+        return PanelSession(connection, cache, served, picture, layout, buffer)
     }
 
-    private init(_ connection: PanelConnection, _ cache: FrameCache?, _ picture: Framebuffer,
+    private init(_ connection: PanelConnection, _ cache: FrameCache?, _ served: ServedPanel, _ picture: Framebuffer,
                  _ layout: PixelLayout, _ buffer: ByteBuffer) {
         self.connection = connection
         self.cache = cache
         self.picture = picture
         self.layout = layout
         self.buffer = buffer
-        width = picture.width
-        height = picture.height
+        self.served = served
     }
 
     /// Serves the connection until it ends, which is always reported as an error.

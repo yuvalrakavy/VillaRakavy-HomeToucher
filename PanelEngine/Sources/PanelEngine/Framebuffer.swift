@@ -7,8 +7,8 @@ final class Framebuffer {
     let height: Int
     private let pixels: UnsafeMutablePointer<UInt32>
 
-    /// More than the largest screens have (5K: 14.7 million), at 4 bytes each.
-    static let maxPixels = 16 * 1024 * 1024
+    /// More than the largest screens have (6K: 20.4 million), at 4 bytes each.
+    static let maxPixels = 24 * 1024 * 1024
 
     init?(width: Int, height: Int) {
         guard width > 0, height > 0, width * height <= Self.maxPixels else { return nil }

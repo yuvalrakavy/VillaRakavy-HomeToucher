@@ -14,6 +14,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     /// A new device needs a home before anything else. Later the homes are in the bar, and come last here.
     @State private var startsWithHomes: Bool
+    /// The home that was chosen, while the panel's name is asked for.
+    @State private var chosen: String?
+    @State private var isNaming = false
+    @State private var newName = ""
 
     init(model: PanelModel, settings: AppSettings) {
         self.model = model
@@ -24,11 +28,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if startsWithHomes { ZonesSection(model: model, settings: settings) }
+                if startsWithHomes { ZonesSection(model: model, settings: settings, choose: choose) }
                 PanelSection(settings: settings)
                 CacheSection(settings: settings, cache: model.cache)
                 HomeOptionsSection(settings: settings)
-                if !startsWithHomes { ZonesSection(model: model, settings: settings) }
+                if !startsWithHomes { ZonesSection(model: model, settings: settings, choose: choose) }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -39,8 +43,35 @@ struct SettingsView: View {
                 }
             }
         }
+        .alert("Name this panel", isPresented: $isNaming) {
+            TextField("Name", text: $newName)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Continue") {
+                settings.panelName = newName
+                // Without a name nothing is chosen, and the next tap asks again.
+                if let chosen, !settings.needsPanelName { select(chosen) }
+            }
+            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text("For example, “Dana’s iPhone”.")
+        }
         // Without a home there is nothing to go back to.
         .interactiveDismissDisabled(settings.zone == nil)
+    }
+
+    private func choose(_ name: String) {
+        if settings.needsPanelName {
+            chosen = name
+            isNaming = true
+        } else {
+            select(name)
+        }
+    }
+
+    private func select(_ name: String) {
+        model.select(zone: name)
+        dismiss()
     }
 }
 
@@ -49,11 +80,7 @@ private struct ZonesSection: View {
     let model: PanelModel
     let settings: AppSettings
 
-    @Environment(\.dismiss) private var dismiss
-    /// The home that was chosen, while the panel's name is asked for.
-    @State private var chosen: String?
-    @State private var isNaming = false
-    @State private var newName = ""
+    let choose: (String) -> Void
 
     var body: some View {
         let saved = model.zoneNames
@@ -61,12 +88,7 @@ private struct ZonesSection: View {
         Section {
             ForEach(names, id: \.self) { name in
                 ZoneRow(name: name, isSelected: settings.zone == name) {
-                    if settings.needsPanelName {
-                        chosen = name
-                        isNaming = true
-                    } else {
-                        select(name)
-                    }
+                    choose(name)
                 }
                 .deleteDisabled(!saved.contains(name))
             }
@@ -82,24 +104,6 @@ private struct ZonesSection: View {
         } footer: {
             Text("A home is any house or apartment with its own HomeTouch server.")
         }
-        .alert("Name this panel", isPresented: $isNaming) {
-            TextField("Name", text: $newName)
-                .autocorrectionDisabled()
-            Button("Cancel", role: .cancel) {}
-            Button("Continue") {
-                settings.panelName = newName
-                // Without a name nothing is chosen, and the next tap asks again.
-                if let chosen, !settings.needsPanelName { select(chosen) }
-            }
-            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("For example, “Dana’s iPhone”.")
-        }
-    }
-
-    private func select(_ name: String) {
-        model.select(zone: name)
-        dismiss()
     }
 }
 

@@ -107,7 +107,7 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         }
         #expect(Framebuffer(width: 65535, height: 65535) == nil)
         #expect(Framebuffer(width: 0, height: 10) == nil)
-        #expect(Framebuffer(width: 5120, height: 2880) != nil, "a large external screen")
+        #expect(Framebuffer(width: 6016, height: 3384) != nil, "a large external screen")
         #expect(Framebuffer(width: 8192, height: 4096) == nil)
     }
 

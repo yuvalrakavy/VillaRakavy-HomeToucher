@@ -265,7 +265,7 @@ import Testing
         let server = try await FakeServer { $0.restartDelay = 0.2 }
         defer { server.stop() }
         var timing = PanelClient.Timing.test
-        timing.settle = .milliseconds(300)
+        timing.settle = .milliseconds(500)
         let run = Run(zones: FixedZones(batches: [[server.zone]]), timing: timing)
         #expect(await eventually { !run.images.isEmpty })
         // Folding reports several sizes on the way, for longer than the wait after the last one.

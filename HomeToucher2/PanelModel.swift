@@ -30,6 +30,7 @@ final class PanelModel {
 
     @ObservationIgnored private let zones = ZoneStore()
     @ObservationIgnored private let location = LocationWatcher()
+    @ObservationIgnored private let sound = SoundPlayer()
     @ObservationIgnored private weak var view: FrameBufferView?
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var current: Choice?
@@ -102,7 +103,7 @@ final class PanelModel {
         if let current, current.target != target { view.clear() }
         current = wanted
         let client = PanelClient(panel: panel, zones: BonjourZones(), memory: zones,
-                                 cache: wanted.caching ? cache : nil)
+                                 cache: wanted.caching ? cache : nil, sound: sound)
         self.client = client
         waitForPicture()
         connection = Task { [weak self] in

@@ -69,18 +69,24 @@ public actor PanelClient {
     private let zones: any ZoneDirectory
     private let memory: any ZoneMemory
     private let cache: FrameCache?
+    private let sound: (any SoundOutput)?
     private let timing: Timing
 
     /// The session in use and the size it was made for.
     private let active = Mutex<(session: PanelSession, panel: PanelDescription)?>(nil)
     private var settling: Task<Void, any Error>?
 
-    public init(panel: PanelDescription, zones: any ZoneDirectory, memory: any ZoneMemory, cache: FrameCache?) {
-        self.init(panel: panel, zones: zones, memory: memory, cache: cache, timing: Timing())
+    /// Without `sound`, servers are told that this device cannot play any.
+    public init(panel: PanelDescription, zones: any ZoneDirectory, memory: any ZoneMemory, cache: FrameCache?,
+                sound: (any SoundOutput)?) {
+        self.init(panel: panel, zones: zones, memory: memory, cache: cache, sound: sound, timing: Timing())
     }
 
-    init(panel: PanelDescription, zones: any ZoneDirectory, memory: any ZoneMemory, cache: FrameCache?, timing: Timing) {
+    init(panel: PanelDescription, zones: any ZoneDirectory, memory: any ZoneMemory, cache: FrameCache?,
+         sound: (any SoundOutput)?, timing: Timing) {
         self.panel = panel
+        self.panel.canPlaySound = sound != nil
+        self.sound = sound
         self.zones = zones
         self.memory = memory
         self.cache = cache
@@ -102,11 +108,15 @@ public actor PanelClient {
                 if used.sameSize(as: panel) {
                     await onEvent(.connected(size: CGSize(width: session.width, height: session.height)))
                     let start = ContinuousClock.now
+                    // A sound belongs to its connection.
+                    defer { sound?.stop() }
                     do {
-                        try await session.run { event in
+                        try await session.run(playsSound: sound != nil) { [sound] event in
                             switch event {
                             case .image(let image, let changed): await onEvent(.image(image, changed: changed))
                             case .api(let call): await onEvent(.api(call))
+                            case .play(let request, let mp3): sound?.play(mp3) { session.report($0, for: request) }
+                            case .stopSound: sound?.stop()
                             }
                         }
                     } catch {
@@ -133,6 +143,7 @@ public actor PanelClient {
     /// This device's current size and safe area. Another size reconnects once it settles.
     public func update(_ panel: PanelDescription) {
         self.panel = panel
+        self.panel.canPlaySound = sound != nil
         settling?.cancel()
         settling = Task { [weak self, timing] in
             try await Task.sleep(for: timing.settle)

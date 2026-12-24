@@ -22,6 +22,7 @@ final class FakeServer: Sendable {
         case pointer(down: Bool, x: Int, y: Int)
         case sendFrameData
         case api([String: String])
+        case sound(request: UInt32, status: UInt8)
         case unknown(UInt8)
     }
 
@@ -242,6 +243,9 @@ final class FakeServer: Sendable {
                 message = .api(call)
             case 101:
                 message = .sendFrameData
+            case 0xC8:
+                var body = try await read(5)
+                message = .sound(request: body.u32(), status: body.u8())
             case let other:
                 message = .unknown(other)
             }
@@ -289,6 +293,13 @@ func cachedFrameMessage(_ data: Data, included: Bool, hash: UInt32? = nil) -> Da
     out.put(UInt32(data.count))
     out.put(hash ?? xxHash32(data))
     return included ? out + data : out
+}
+
+func soundMessage(_ request: UInt32, _ mp3: Data, count: Int? = nil) -> Data {
+    var out = Data([0xC8])
+    out.put(request)
+    out.put(UInt32(count ?? mp3.count))
+    return out + mp3
 }
 
 func apiMessage(_ pairs: [(String, String)]) -> Data {
@@ -347,8 +358,9 @@ final class Run: Sendable {
     private let task = Mutex<Task<Void, Never>?>(nil)
 
     init(_ target: PanelTarget = .zone("House"), zones: any ZoneDirectory, memory: TestMemory = TestMemory(),
-         cache: FrameCache? = nil, panel: PanelDescription = .test(), timing: PanelClient.Timing = .test) {
-        client = PanelClient(panel: panel, zones: zones, memory: memory, cache: cache, timing: timing)
+         cache: FrameCache? = nil, sound: (any SoundOutput)? = nil, panel: PanelDescription = .test(),
+         timing: PanelClient.Timing = .test) {
+        client = PanelClient(panel: panel, zones: zones, memory: memory, cache: cache, sound: sound, timing: timing)
         let running = Task { [client, log] in
             await client.run(target) { log.add($0) }
         }

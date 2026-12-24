@@ -14,6 +14,8 @@ public enum SessionError: Error, Equatable {
 enum SessionEvent: Sendable {
     case image(CGImage, changed: CGRect)
     case api([String: String])
+    case play(request: UInt32, mp3: Data)
+    case stopSound
 }
 
 /// One connection to a panel's server, from handshake to disconnect (RFB 3.8 with the HomeTouch additions).
@@ -22,10 +24,14 @@ actor PanelSession {
         static let frameUpdate: UInt8 = 0
         static let api: UInt8 = 100
         static let cachedFrame: UInt8 = 101
+        static let sound: UInt8 = 0xC8
+        static let stopSound: UInt8 = 0xC9
     }
 
     /// Far above any real screen, and low enough that a broken length cannot fill the memory.
     private static let maxFrameBytes = 256 * 1024 * 1024
+    /// The protocol's limit.
+    private static let maxSoundBytes = 4 * 1024 * 1024
 
     private let connection: PanelConnection
     private let cache: FrameCache?
@@ -114,7 +120,8 @@ actor PanelSession {
     }
 
     /// Serves the connection until it ends, which is always reported as an error.
-    func run(_ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
+    /// The server sends sounds only with `playsSound`.
+    func run(playsSound: Bool, _ onEvent: @Sendable (SessionEvent) async -> Void) async throws {
         let keepalive = Task { [connection] in
             while true {
                 try await Task.sleep(for: .seconds(300))
@@ -126,7 +133,7 @@ actor PanelSession {
             connection.close()
         }
         try await withTaskCancellationHandler {
-            sendEncodings()
+            sendEncodings(playsSound: playsSound)
             requestUpdate(incremental: false)
             while true { try await handleMessage(onEvent) }
         } onCancel: {
@@ -157,6 +164,14 @@ actor PanelSession {
         }
     }
 
+    /// Answers a play message. The server ignores a report about any sound but its latest.
+    nonisolated func report(_ report: SoundReport, for request: UInt32) {
+        var message = Data([Message.sound])
+        message.put(request)
+        message.put(report.rawValue)
+        connection.send(message)
+    }
+
     private static func pointer(down: Bool, x: Int, y: Int) -> Data {
         var message = Data([5, down ? 1 : 0])
         message.put(UInt16(clamping: x))
@@ -164,9 +179,10 @@ actor PanelSession {
         return message
     }
 
-    private func sendEncodings() {
+    private func sendEncodings(playsSound: Bool) {
         var encodings: [Int32] = [5, 0, 102]
         if cache != nil { encodings.append(101) }
+        if playsSound { encodings.append(103) }
         var message = Data([2, 0])
         message.put(UInt16(encodings.count))
         for encoding in encodings { message.put(encoding) }
@@ -224,6 +240,16 @@ actor PanelSession {
                 sendApi([("Method", "ViewerVersion"), ("Version", "1"), ("App", "HomeToucher")])
             }
             await onEvent(.api(call))
+
+        case Message.sound:
+            try await need(8)
+            let request = buffer.u32(), length = Int(buffer.u32())
+            guard length <= Self.maxSoundBytes else { throw SessionError.messageTooLong }
+            try await need(length)
+            await onEvent(.play(request: request, mp3: buffer.data(length)))
+
+        case Message.stopSound:
+            await onEvent(.stopSound)
 
         case let other:
             // Its length is unknown, so nothing after it can be read.

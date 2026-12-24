@@ -13,6 +13,8 @@ public struct PanelDescription: Sendable, Equatable {
     public var safeRight = 0
     public var formFactor: String
     public var device: String
+    /// Whether this device plays the sounds of its panel. A server takes silence for no.
+    var canPlaySound = false
 
     public init(name: String, width: Int, height: Int, formFactor: String, device: String) {
         self.name = name
@@ -42,7 +44,7 @@ public struct PanelDescription: Sendable, Equatable {
             ("FormFactor", formFactor), ("Device", device), ("Application", "HomeTouch"),
             ("SafeTop", String(safeTop)), ("SafeBottom", String(safeBottom)),
             ("SafeLeft", String(safeLeft)), ("SafeRight", String(safeRight)),
-        ]
+        ] + (canPlaySound ? [("CanPlaySound", "true")] : [])
     }
 }
 

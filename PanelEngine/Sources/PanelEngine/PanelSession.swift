@@ -312,7 +312,8 @@ actor PanelSession {
         let knowsLists = lastRequest.withLock { $0 != nil }
         switch call["Method"] {
         case "ServerVersion":
-            if call["ScreenList"] == "1", !knowsLists { lastRequest.withLock { $0 = 0 } }
+            // A later version still knows this one.
+            if let version = call["ScreenList"].flatMap({ Int($0) }), version >= 1, !knowsLists { lastRequest.withLock { $0 = 0 } }
             sendApi([("Method", "ViewerVersion"), ("Version", "1"), ("App", "HomeToucher"), ("ScreenList", "1")])
             await onEvent(.api(call))
         case "PrepareList" where knowsLists:

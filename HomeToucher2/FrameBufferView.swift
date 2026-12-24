@@ -28,6 +28,7 @@ final class FrameBufferView: UIView {
     private var geometry: PanelGeometry?
     private var screen: PanelScreen?
     private var elements: [ItemElement] = []
+    private lazy var menu = MenuElement(in: self)
     private var lastPressed: (x: Int, y: Int)?
 
     override init(frame: CGRect) {
@@ -157,15 +158,12 @@ final class FrameBufferView: UIView {
         accessibilityTraits = .none
         accessibilityLabel = new.title
         accessibilityContainerType = .semanticGroup
-        // The gesture that opens the bar does not reach the view while VoiceOver is on.
-        let menu = MenuElement(accessibilityContainer: self)
-        menu.accessibilityLabel = String(localized: "Homes and settings")
-        menu.accessibilityTraits = .button
         accessibilityElements = elements + [menu]
         placeElements()
         if old?.id != new.id {
             UIAccessibility.post(notification: .screenChanged, argument: nil)
-        } else if old?.items.map(\.id) != new.items.map(\.id) || old?.items.map(\.frame) != new.items.map(\.frame) {
+        } else if old?.items.map(\.id) != new.items.map(\.id) {
+            // Not for other changes: a clock on the screen would interrupt VoiceOver every second.
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }
@@ -181,14 +179,28 @@ final class FrameBufferView: UIView {
 
     private func placeElements() {
         guard let geometry else { return }
-        for element in elements { element.accessibilityFrameInContainerSpace = geometry.place(element.item.frame) }
+        for element in elements {
+            element.accessibilityFrameInContainerSpace = geometry.place(element.item.frame)
+            element.point = element.item.point.map { geometry.place(CGRect(origin: $0, size: .zero)).origin }
+        }
         // Along the edge, where it covers no button.
-        (accessibilityElements?.last as? MenuElement)?.accessibilityFrameInContainerSpace =
-            CGRect(x: 0, y: 0, width: bounds.width, height: 8)
+        menu.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: bounds.width, height: 8)
     }
 
-    /// Opens the bar.
+    /// VoiceOver's double tap with two fingers opens the bar, wherever its place is.
+    override func accessibilityPerformMagicTap() -> Bool {
+        onHold?()
+        return true
+    }
+
+    /// Opens the bar. Holding two fingers does not reach the view while VoiceOver reads its elements.
     private final class MenuElement: UIAccessibilityElement {
+        init(in view: FrameBufferView) {
+            super.init(accessibilityContainer: view)
+            accessibilityLabel = String(localized: "Homes and settings")
+            accessibilityTraits = .button
+        }
+
         override func accessibilityActivate() -> Bool {
             (accessibilityContainer as? FrameBufferView)?.onHold?()
             return true
@@ -197,6 +209,10 @@ final class FrameBufferView: UIView {
 
     private final class ItemElement: UIAccessibilityElement {
         private(set) var item: PanelScreen.Item
+        /// Where a finger reaches it in the view, when that is not its middle.
+        var point: CGPoint?
+        /// VoiceOver read the state right after the action, before the server changed it.
+        private var hasActed = false
 
         init(_ item: PanelScreen.Item, in view: FrameBufferView) {
             self.item = item
@@ -208,6 +224,10 @@ final class FrameBufferView: UIView {
             accessibilityLabel = item.label
             let state = item.isOn.map { $0 ? String(localized: "On") : String(localized: "Off") }
             let value = [state, item.value].compactMap(\.self).joined(separator: ", ")
+            if hasActed, value != accessibilityValue ?? "" {
+                hasActed = false
+                if accessibilityElementIsFocused() { announce(value, language) }
+            }
             accessibilityValue = value.isEmpty ? nil : value
             accessibilityLanguage = language
             accessibilityIdentifier = item.name ?? item.id
@@ -226,11 +246,25 @@ final class FrameBufferView: UIView {
             ]
         }
 
+        private func announce(_ text: String, _ language: String?) {
+            let attributes = language.map { [NSAttributedString.Key.accessibilitySpeechLanguage: $0 as Any] }
+            UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: text, attributes: attributes))
+        }
+
+        override var accessibilityActivationPoint: CGPoint {
+            get {
+                guard let point, let view = accessibilityContainer as? UIView else { return super.accessibilityActivationPoint }
+                return UIAccessibility.convertToScreenCoordinates(CGRect(origin: point, size: .zero), in: view).origin
+            }
+            set { super.accessibilityActivationPoint = newValue }
+        }
+
         private func can(_ action: PanelAction) -> Bool { item.isEnabled && item.actions.contains(action) }
 
         @discardableResult
         private func act(_ action: PanelAction) -> Bool {
             guard can(action) else { return false }
+            hasActed = true
             (accessibilityContainer as? FrameBufferView)?.onAction?(action, item.id)
             return true
         }

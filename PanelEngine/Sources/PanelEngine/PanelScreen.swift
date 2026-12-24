@@ -11,6 +11,8 @@ public struct PanelScreen: Sendable, Equatable {
         public var kind: Kind
         /// In panel pixels.
         public var frame: CGRect
+        /// Where a finger reaches it, when that is not its middle.
+        public var point: CGPoint?
         public var label: String?
         public var value: String?
         /// Nil for something that cannot be on or off.
@@ -62,7 +64,7 @@ extension PanelScreen: Decodable {
 
 extension PanelScreen.Item: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, kind, frame = "rect", label, value, isOn = "on", isEnabled = "enabled", actions, name
+        case id, kind, frame = "rect", point, label, value, isOn = "on", isEnabled = "enabled", actions, name
     }
 
     public init(from decoder: any Decoder) throws {
@@ -77,6 +79,9 @@ extension PanelScreen.Item: Decodable {
             throw DecodingError.dataCorruptedError(forKey: .frame, in: values, debugDescription: "not four numbers")
         }
         frame = CGRect(x: sides[0], y: sides[1], width: sides[2], height: sides[3])
+        if let point = try values.decodeIfPresent([Double].self, forKey: .point), point.count == 2 {
+            self.point = CGPoint(x: point[0], y: point[1])
+        }
         label = try values.decodeIfPresent(String.self, forKey: .label)
         value = try values.decodeIfPresent(String.self, forKey: .value)
         isOn = try values.decodeIfPresent(Bool.self, forKey: .isOn)

@@ -492,7 +492,7 @@ import Testing
 
     // MARK: Screen lists
 
-    private static let version = apiMessage([("Method", "ServerVersion"), ("Version", "1"), ("ScreenList", "1")])
+    private static let version = apiMessage([("Method", "ServerVersion"), ("Version", "1"), ("ScreenList", "2")])
     private static let useList = apiMessage([("Method", "UseList")])
     private static func prepare(_ json: String) -> Data { apiMessage([("Method", "PrepareList"), ("List", json)]) }
     private static func list(_ id: String) -> String { #"{"screen": "\#(id)", "items": []}"# }
@@ -522,7 +522,7 @@ import Testing
                   {"id": "a1.4", "kind": "text", "rect": [40, 20, 300, 60], "label": "סלון"},
                   {"id": "a1.5", "kind": "hologram", "rect": [0, 0, 1, 1]},
                   {"id": "a1.6", "kind": "button", "rect": [0, 0, 1]},
-                  {"id": "a1.9", "kind": "button", "rect": [40, 100, 400, 120], "on": true, "enabled": false,
+                  {"id": "a1.9", "kind": "button", "rect": [40, 100, 400, 120], "point": [50, 110], "on": true, "enabled": false,
                    "actions": ["press", "hold", "juggle"], "later": {}},
                   {"id": "a1.9", "kind": "image", "rect": [0, 0, 1, 1]},
                   {"id": "a1.15", "kind": "slider", "rect": [500, 100, 80, 600], "value": "60%", "actions": ["raise", "lower"]}]}
@@ -536,7 +536,7 @@ import Testing
             #expect(screen.items == [
                 .init(id: "a1.4", kind: .text, frame: CGRect(x: 40, y: 20, width: 300, height: 60), label: "סלון"),
                 .init(id: "a1.9", kind: .button, frame: CGRect(x: 40, y: 100, width: 400, height: 120),
-                      isOn: true, isEnabled: false, actions: [.press, .hold]),
+                      point: CGPoint(x: 50, y: 110), isOn: true, isEnabled: false, actions: [.press, .hold]),
                 .init(id: "a1.15", kind: .slider, frame: CGRect(x: 500, y: 100, width: 80, height: 600),
                       value: "60%", actions: [.raise, .lower]),
             ])

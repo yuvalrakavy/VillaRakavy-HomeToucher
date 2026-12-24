@@ -110,6 +110,11 @@ public struct PanelGeometry: Equatable, Sendable {
         return (Int(x), Int(y))
     }
 
+    /// The point of the view in the middle of a panel pixel. A touch at the pixel's corner may be rounded to its neighbour.
+    public func middle(ofPixel pixel: CGPoint) -> CGPoint {
+        place(CGRect(x: pixel.x.rounded(.down) + 0.5, y: pixel.y.rounded(.down) + 0.5, width: 0, height: 0)).origin
+    }
+
     /// Where a part of the picture is in the view.
     public func place(_ part: CGRect) -> CGRect {
         let ratio = frame.width / picture.width

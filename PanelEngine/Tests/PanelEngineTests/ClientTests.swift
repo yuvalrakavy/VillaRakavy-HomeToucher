@@ -552,6 +552,9 @@ import Testing
             server.push(Self.prepare("{") + Self.useList + Self.useList)
             await settle(server, run)
             #expect(run.screens.map { $0?.id } == ["b", nil], "an unreadable list must not leave the old one beside a new picture")
+            server.push(Self.prepare(Self.list("c")) + apiMessage([("Method", "PrepareList")]) + Self.useList)
+            await settle(server, run)
+            #expect(run.screens.map { $0?.id } == ["b", nil, nil], "sent when a list is too long")
         }
     }
 

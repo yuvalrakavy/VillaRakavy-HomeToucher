@@ -145,6 +145,16 @@ private func rgb(_ picture: Framebuffer, _ x: Int, _ y: Int) -> UInt32 {
         #expect(last == (749, 699))
     }
 
+    @Test(arguments: [(2622, 1206, CGRect(x: 0, y: 0, width: 874, height: 402)),
+                      (1000, 800, CGRect(x: 0, y: 0, width: 402, height: 874))])
+    func theMiddleOfAPixelIsInThatPixel(_ width: Int, _ height: Int, _ area: CGRect) {
+        let g = PanelGeometry(picture: CGSize(width: width, height: height), area: area, scale: 3)!
+        let columns = (0..<width).filter { g.pixel(at: g.middle(ofPixel: CGPoint(x: $0, y: 0)))?.x != $0 }
+        let rows = (0..<height).filter { g.pixel(at: g.middle(ofPixel: CGPoint(x: 0, y: $0)))?.y != $0 }
+        #expect(columns.isEmpty)
+        #expect(rows.isEmpty)
+    }
+
     @Test func aPictureOfTheRightSizeIsPixelExact() {
         let g = PanelGeometry(picture: CGSize(width: 1206, height: 2622), area: CGRect(x: 0, y: 0, width: 402, height: 874), scale: 3)!
         #expect(g.frame == CGRect(x: 0, y: 0, width: 402, height: 874))

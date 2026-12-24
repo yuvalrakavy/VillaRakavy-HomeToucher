@@ -84,8 +84,8 @@ final class PanelModel {
         view.onLayout = { [weak self] in self?.layoutChanged() }
         view.onTouch = { [weak self] down, x, y in self?.touch(down: down, x: x, y: y) }
         view.onAction = { [weak self] action, item in
-            guard let self, isConnected else { return }
-            client?.act(action, on: item)
+            guard let self, isConnected, !showsBar, !showsSettings, !asksForName else { return nil }
+            return client?.act(action, on: item)
         }
         view.onReading = { [weak self] in self?.client?.reportReading() }
         view.onHold = { [weak self] in self?.openBar() }
@@ -182,6 +182,7 @@ final class PanelModel {
         case .actionResult(let request, let refusal):
             guard let refusal else { return }
             NSLog("The server refused action \(request): \(refusal)")
+            view?.actionRefused(request)
             UIAccessibility.post(notification: .announcement, argument: String(localized: "Not available now"))
         case .api(let call):
             NSLog("API call from the server: \(call["Method"] ?? "no method")")

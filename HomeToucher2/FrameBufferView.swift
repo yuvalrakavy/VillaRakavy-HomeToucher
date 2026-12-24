@@ -15,8 +15,8 @@ final class FrameBufferView: UIView {
     var onLayout: (() -> Void)?
     /// A finger went down on a panel pixel, or up again.
     var onTouch: ((_ down: Bool, _ x: Int, _ y: Int) -> Void)?
-    /// Assistive technology used an item of the screen's list.
-    var onAction: ((PanelAction, _ item: String) -> Void)?
+    /// Assistive technology used an item of the screen's list. Returns the request's number if one was sent.
+    var onAction: ((PanelAction, _ item: String) -> Int?)?
     /// VoiceOver moved to an item of the screen's list.
     var onReading: (() -> Void)?
     /// Two fingers were held on the view.
@@ -130,10 +130,13 @@ final class FrameBufferView: UIView {
 
     private func placePicture() {
         guard let picture else { return }
+        let old = geometry
         geometry = PanelGeometry(picture: CGSize(width: picture.width, height: picture.height),
                                  area: area.frame, scale: traitCollection.displayScale)
         if let geometry { pictureLayer.frame = geometry.frame }
         placeElements()
+        // VoiceOver's frame would stay at the old place.
+        if geometry != old, screen != nil { notify(.layoutChanged) }
     }
 
     // MARK: Accessibility
@@ -146,7 +149,7 @@ final class FrameBufferView: UIView {
         guard let new else {
             elements = []
             describePicture()
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            notify(.screenChanged, self)
             return
         }
         // VoiceOver keeps its place on an element that stays.
@@ -158,16 +161,39 @@ final class FrameBufferView: UIView {
         }
         isAccessibilityElement = false
         accessibilityTraits = .none
-        accessibilityLabel = new.title
+        accessibilityAttributedLabel = new.title.map { Self.spoken($0, new.language) }
         accessibilityContainerType = .semanticGroup
         accessibilityElements = elements + [menu]
         placeElements()
         if old?.id != new.id {
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            notify(.screenChanged, elements.first ?? menu)
         } else if old?.items.map(\.id) != new.items.map(\.id) {
             // Not for other changes: a clock on the screen would interrupt VoiceOver every second.
-            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+            notify(.layoutChanged)
         }
+    }
+
+    /// The server refused what an item asked for.
+    func actionRefused(_ request: Int) {
+        for element in elements { element.refused(request) }
+    }
+
+    /// The connection goes on behind the bar and the settings. VoiceOver must not lose its place there.
+    private func notify(_ notification: UIAccessibility.Notification, _ element: Any? = nil) {
+        let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
+        let isHere = (focused as? UIAccessibilityElement)?.accessibilityContainer as? UIView === self
+        guard focused == nil || focused as? UIView === self || isHere else { return }
+        UIAccessibility.post(notification: notification, argument: element)
+    }
+
+    /// The list and the app may have different languages, and a voice of the wrong one skips the text.
+    private static func spoken(_ text: String, _ language: String?) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: language.map { [.accessibilitySpeechLanguage: $0] })
+    }
+
+    /// A text of the app itself.
+    private static func spoken(own text: String) -> NSAttributedString {
+        spoken(text, Bundle.main.preferredLocalizations.first)
     }
 
     private func describePicture() {
@@ -183,7 +209,7 @@ final class FrameBufferView: UIView {
         guard let geometry else { return }
         for element in elements {
             element.accessibilityFrameInContainerSpace = geometry.place(element.item.frame)
-            element.point = element.item.point.map { geometry.place(CGRect(origin: $0, size: .zero)).origin }
+            element.point = element.item.point.map { geometry.middle(ofPixel: $0) }
         }
         // Along the edge, where it covers no button.
         menu.accessibilityFrameInContainerSpace = CGRect(x: 0, y: 0, width: bounds.width, height: 8)
@@ -213,8 +239,8 @@ final class FrameBufferView: UIView {
         private(set) var item: PanelScreen.Item
         /// Where a finger reaches it in the view, when that is not its middle.
         var point: CGPoint?
-        /// VoiceOver read the state right after the action, before the server changed it.
-        private var hasActed = false
+        /// The last request, while its result is awaited. VoiceOver read the state before the server changed it.
+        private var awaited: (request: Int, until: ContinuousClock.Instant)?
 
         init(_ item: PanelScreen.Item, in view: FrameBufferView) {
             self.item = item
@@ -225,32 +251,40 @@ final class FrameBufferView: UIView {
             self.item = item
             accessibilityLabel = item.label
             let state = item.isOn.map { $0 ? String(localized: "On") : String(localized: "Off") }
-            let value = [state, item.value].compactMap(\.self).joined(separator: ", ")
-            if hasActed, value != accessibilityValue ?? "" {
-                hasActed = false
-                if accessibilityElementIsFocused() { announce(value, language) }
+            let value = NSMutableAttributedString()
+            if let state { value.append(FrameBufferView.spoken(own: state)) }
+            if let text = item.value {
+                if value.length > 0 { value.append(NSAttributedString(string: ", ")) }
+                value.append(FrameBufferView.spoken(text, language))
             }
-            accessibilityValue = value.isEmpty ? nil : value
+            if let awaited, value.string != accessibilityValue ?? "" {
+                self.awaited = nil
+                if awaited.until > .now, accessibilityElementIsFocused() {
+                    UIAccessibility.post(notification: .announcement, argument: value)
+                }
+            }
+            accessibilityAttributedValue = value.length > 0 ? value : nil
             accessibilityLanguage = language
             accessibilityIdentifier = item.name ?? item.id
             var traits: UIAccessibilityTraits = switch item.kind {
             case .text: .staticText
             case .image: .image
             case .button: .button
-            case .slider: .adjustable
+            case .slider: can(.raise) || can(.lower) ? .adjustable : can(.press) ? .button : .staticText
             }
             if !item.isEnabled { traits.insert(.notEnabled) }
             accessibilityTraits = traits
+            // So that Voice Control and Switch Control pass over the texts.
+            accessibilityRespondsToUserInteraction = item.isEnabled && !item.actions.isEmpty
             accessibilityCustomActions = !can(.hold) ? nil : [
-                UIAccessibilityCustomAction(name: String(localized: "Long press")) { [weak self] _ in
+                UIAccessibilityCustomAction(attributedName: FrameBufferView.spoken(own: String(localized: "Long press"))) { [weak self] _ in
                     self?.act(.hold) ?? false
                 },
             ]
         }
 
-        private func announce(_ text: String, _ language: String?) {
-            let attributes = language.map { [NSAttributedString.Key.accessibilitySpeechLanguage: $0 as Any] }
-            UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: text, attributes: attributes))
+        func refused(_ request: Int) {
+            if awaited?.request == request { awaited = nil }
         }
 
         override var accessibilityActivationPoint: CGPoint {
@@ -265,9 +299,9 @@ final class FrameBufferView: UIView {
 
         @discardableResult
         private func act(_ action: PanelAction) -> Bool {
-            guard can(action) else { return false }
-            hasActed = true
-            (accessibilityContainer as? FrameBufferView)?.onAction?(action, item.id)
+            guard can(action),
+                  let request = (accessibilityContainer as? FrameBufferView)?.onAction?(action, item.id) else { return false }
+            awaited = (request, .now + .seconds(5))
             return true
         }
 
@@ -287,9 +321,10 @@ final class FrameBufferView: UIView {
 
     // MARK: Touch
 
-    /// The panel pixel under a finger, or nil beside the picture.
+    /// The panel pixel under a finger, or nil beside the picture. The menu item lies over the picture, so a
+    /// touch that VoiceOver passes on for it is not meant for the panel.
     private func pixel(under recognizer: UIGestureRecognizer) -> (x: Int, y: Int)? {
-        geometry?.pixel(at: recognizer.location(in: self))
+        menu.accessibilityElementIsFocused() ? nil : geometry?.pixel(at: recognizer.location(in: self))
     }
 
     @objc private func tapped(_ recognizer: UITapGestureRecognizer) {

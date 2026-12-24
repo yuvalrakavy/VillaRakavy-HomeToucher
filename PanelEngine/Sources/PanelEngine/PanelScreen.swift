@@ -75,11 +75,12 @@ extension PanelScreen.Item: Decodable {
         }
         self.kind = kind
         let sides = try values.decode([Double].self, forKey: .frame)
-        guard sides.count == 4 else {
-            throw DecodingError.dataCorruptedError(forKey: .frame, in: values, debugDescription: "not four numbers")
+        guard sides.count == 4, sides.allSatisfy({ abs($0) < 100_000 }) else {
+            throw DecodingError.dataCorruptedError(forKey: .frame, in: values, debugDescription: "not four usable numbers")
         }
         frame = CGRect(x: sides[0], y: sides[1], width: sides[2], height: sides[3])
-        if let point = try values.decodeIfPresent([Double].self, forKey: .point), point.count == 2 {
+        if let point = try values.decodeIfPresent([Double].self, forKey: .point), point.count == 2,
+           point.allSatisfy({ abs($0) < 100_000 }) {
             self.point = CGPoint(x: point[0], y: point[1])
         }
         label = try values.decodeIfPresent(String.self, forKey: .label)

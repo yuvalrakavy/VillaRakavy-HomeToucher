@@ -29,6 +29,12 @@ struct ContentView: View {
         .sheet(isPresented: $model.showsSettings, onDismiss: model.settingsClosed) {
             SettingsView(model: model, settings: model.settings)
         }
+        .panelNameQuestion(isPresented: $model.asksForName) {
+            // Short, so that both buttons fit side by side above the keyboard.
+            Button("Skip", role: .cancel) { model.answerName(nil) }
+        } onName: { name in
+            model.answerName(name)
+        }
     }
 }
 

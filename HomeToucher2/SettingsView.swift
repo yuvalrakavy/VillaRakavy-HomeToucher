@@ -17,7 +17,6 @@ struct SettingsView: View {
     /// The home that was chosen, while the panel's name is asked for.
     @State private var chosen: String?
     @State private var isNaming = false
-    @State private var newName = ""
 
     init(model: PanelModel, settings: AppSettings) {
         self.model = model
@@ -43,18 +42,11 @@ struct SettingsView: View {
                 }
             }
         }
-        .alert("Name this panel", isPresented: $isNaming) {
-            TextField("Name", text: $newName)
-                .autocorrectionDisabled()
+        .panelNameQuestion(isPresented: $isNaming) {
             Button("Cancel", role: .cancel) {}
-            Button("Continue") {
-                settings.panelName = newName
-                // Without a name nothing is chosen, and the next tap asks again.
-                if let chosen, !settings.needsPanelName { select(chosen) }
-            }
-            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("For example, “Dana’s iPhone”.")
+        } onName: { name in
+            settings.panelName = name
+            if let chosen { select(chosen) }
         }
         // Without a home there is nothing to go back to.
         .interactiveDismissDisabled(settings.zone == nil)
@@ -180,5 +172,40 @@ private struct CacheSection: View {
             Text("Cached images make known screens appear faster.")
         }
         .onAppear { size = cache.size }
+    }
+}
+
+extension View {
+    /// Asks for the name of this panel. `cancel` is the button for not giving one.
+    func panelNameQuestion(isPresented: Binding<Bool>, @ViewBuilder cancel: () -> some View,
+                           onName: @escaping (String) -> Void) -> some View {
+        modifier(PanelNameQuestion(isPresented: isPresented, cancel: cancel(), onName: onName))
+    }
+}
+
+private struct PanelNameQuestion<Cancel: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let cancel: Cancel
+    let onName: (String) -> Void
+
+    @State private var name = ""
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func body(content: Content) -> some View {
+        content.alert("Name this panel", isPresented: $isPresented) {
+            TextField("Name", text: $name)
+                .autocorrectionDisabled()
+            cancel
+            Button("Continue") {
+                // Read at the tap: the alert may still hold the button of an earlier letter.
+                let name = trimmed
+                // The keyboard's return key may come here without a name. Then the question comes again.
+                if !name.isEmpty { onName(name) }
+            }
+            .disabled(trimmed.isEmpty)
+        } message: {
+            Text("For example, “Dana’s iPhone”.")
+        }
     }
 }

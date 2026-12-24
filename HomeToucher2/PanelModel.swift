@@ -23,6 +23,8 @@ final class PanelModel {
     /// There has been no connection for so long that the user should be told.
     private(set) var showsNoConnection = false
     var showsSettings = false
+    /// A device from version 3.5 is being asked for a name of its own.
+    var asksForName = false
     /// The size this device asks for. Its picture may be shown smaller.
     private(set) var panelSize: PanelSize?
     /// The bar for switching homes and opening the settings.
@@ -89,6 +91,7 @@ final class PanelModel {
     func becameActive() {
         isActive = true
         if search == nil { search = Task { [weak self] in await self?.lookForHomes() } }
+        if settings.offersPanelName, !showsSettings { asksForName = true }
         refresh()
     }
 
@@ -257,7 +260,7 @@ final class PanelModel {
 
     /// Nothing on the screen shows that there is a bar, so the first picture comes with a hint.
     private func explainBar() {
-        guard !settings.knowsBar, !showsBar, !showsSettings else { return }
+        guard isConnected, !settings.knowsBar, !showsBar, !showsSettings, !asksForName else { return }
         settings.knowsBar = true
         showsHint = true
         Task { [weak self] in
@@ -267,6 +270,14 @@ final class PanelModel {
     }
 
     // MARK: Settings
+
+    /// The answer to the question for a name. Nil keeps the device's own.
+    func answerName(_ name: String?) {
+        asksForName = false
+        if let name { settings.panelName = name } else { settings.keepDeviceName() }
+        refresh()
+        explainBar()
+    }
 
     /// Selects a zone, chosen by the user, by a Home screen quick action, by URL or by location.
     func select(zone name: String) {

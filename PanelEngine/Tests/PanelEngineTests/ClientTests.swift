@@ -33,6 +33,18 @@ import Testing
         #expect(run.problems.isEmpty, "within one attempt")
     }
 
+    /// A computer on both Ethernet and Wi-Fi may answer from its other address.
+    @Test(.enabled(if: TwoAddressServer.otherAddress != nil), arguments: [false, true])
+    func anAnswerMayComeFromAnotherAddressOfTheServer(anotherPort: Bool) async throws {
+        let answer = Properties.pack([("Server", "10.0.0.7"), ("Port", "6402")])
+        let server = try TwoAddressServer(answer: answer, anotherPort: anotherPort)
+        defer { server.stop() }
+        let endpoint = NWEndpoint.hostPort(host: .init(server.address.host), port: .init(rawValue: server.address.port)!)
+        let reply = await Discovery.ask(endpoint, query: Data([0, 0]), timeout: .seconds(1))
+        #expect(reply?.panel == (anotherPort ? nil : HostPort(host: "10.0.0.7", port: 6402)))
+        #expect(reply?.manager == (anotherPort ? nil : server.address), "the address that is known to listen")
+    }
+
     @Test func findsItsZoneAmongOthersInLaterBatches() async throws {
         let wrong = try await FakeServer(), right = try await FakeServer()
         defer { wrong.stop(); right.stop() }
